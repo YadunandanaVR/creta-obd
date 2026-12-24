@@ -1,5 +1,5 @@
 /* "Under the hood": a CSS-3D glass engine driven by live data, sensor readings grouped by system,
- * cylinder health, and a subtle 3D tilt for the dashboard gauges. Pure CSS 3D: no libraries,
+ * and cylinder health. Pure CSS 3D: no libraries,
  * works offline in the Android app, the browser and on the laptop. */
 "use strict";
 window.RENDER_HOOKS = window.RENDER_HOOKS || [];
@@ -27,15 +27,14 @@ window.RENDER_HOOKS = window.RENDER_HOOKS || [];
     padding:2px 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
   .e3-hint{position:absolute;right:10px;bottom:8px;font-size:11px;color:var(--muted)}
   .sysgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}
-  .sys{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--panel2);cursor:pointer}
+  .sys{border:1px solid transparent;border-radius:12px;padding:12px;background:var(--panel2);cursor:pointer}
   .sys.on{border-color:var(--accent)}
-  .sys h3{margin:0 0 6px;font-size:13px} .sys .r{display:flex;justify-content:space-between;font-size:12.5px;padding:2px 0}
+  .sys h3{margin:0 0 6px;font-size:15px} .sys .r{display:flex;justify-content:space-between;font-size:13.5px;padding:2px 0}
   .sys .r span:last-child{font-variant-numeric:tabular-nums;font-weight:600}
   .cylrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
-  .cyl{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;background:var(--panel2)}
+  .cyl{border-radius:12px;padding:10px;text-align:center;background:var(--panel2)}
   .cyl b{font-size:22px;display:block}
-  .tilt3d{transition:transform .25s ease-out;transform-style:preserve-3d;will-change:transform}
-  @media (prefers-reduced-motion:reduce){.e3-piston>.e3-mv,.e3-spark,.e3-flow .e3-f{animation:none}.tilt3d{transition:none;transform:none!important}}
+  @media (prefers-reduced-motion:reduce){.e3-piston>.e3-mv,.e3-spark,.e3-flow .e3-f{animation:none}}
   @media (max-width:600px){.e3-wrap{height:270px}.e3-scene{--zoom:1.05}}`;
   const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s);
 })();
@@ -172,24 +171,6 @@ function renderCyl() {
       : `Tap <button class="btn" id="cylRead" style="padding:3px 10px">Read misfire counters</button> to check the ECU's per-cylinder test results, where supported.`}</p>`;
 }
 document.addEventListener("click", e => { if (e.target.closest("#cylRead")) api("/api/mode06", {}); });
-
-// ------------------------------------------------------------- 3D tilt for gauges (mouse + phone motion)
-(function tilt() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const cards = () => document.querySelectorAll("#dash .card.gauge");
-  const apply = (rx, ry) => cards().forEach(c => { c.classList.add("tilt3d"); c.style.transform = `perspective(700px) rotateX(${rx}deg) rotateY(${ry}deg)`; });
-  document.addEventListener("pointermove", e => {
-    const c = e.target.closest?.("#dash .card.gauge"); if (!c || e.pointerType === "touch") return;
-    const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-    c.classList.add("tilt3d"); c.style.transform = `perspective(700px) rotateX(${(-y * 10).toFixed(1)}deg) rotateY(${(x * 12).toFixed(1)}deg) translateZ(6px)`;
-  });
-  document.addEventListener("pointerout", e => { const c = e.target.closest?.("#dash .card.gauge"); if (c && !c.contains(e.relatedTarget)) c.style.transform = ""; });
-  let base = null;
-  window.addEventListener("deviceorientation", e => {
-    if (e.beta == null) return; base ??= {b: e.beta, g: e.gamma};
-    apply(Math.max(-8, Math.min(8, (e.beta - base.b) * 0.25)).toFixed(1), Math.max(-8, Math.min(8, (e.gamma - base.g) * 0.3)).toFixed(1));
-  });
-})();
 
 window.RENDER_HOOKS.push(() => {
   if (!$("#hood")?.classList.contains("on")) return;

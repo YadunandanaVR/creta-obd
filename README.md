@@ -37,7 +37,7 @@ It started as a dashboard for a 2024 Hyundai Creta and now works with most cars,
 
 ## What it can do
 
-- **Live dashboard:** rev counter, speedometer, coolant (or oil / intake on air-cooled engines) and 12 V battery gauges with 3D tilt. Every supported sensor is grouped, and you can tap any value for *what it is, what's normal, and what's wrong if it isn't*.
+- **Live dashboard:** an instrument cluster with a large speed readout inside the rev counter, plus coolant (or oil / intake on air-cooled engines), 12 V battery and the current trip. Every supported sensor is grouped, and you can tap any value for *what it is, what's normal, and what's wrong if it isn't*.
 - **Trouble codes:** stored, pending and permanent codes, each with a plain-English meaning, likely causes and fixes. Also freeze frame, readiness monitors (PUC/emissions-test ready), and the ECU's own pass/fail test results (Mode 06).
 - **Battery health:** charge %, charging-system check, and a cranking test that measures the voltage dip on start-up.
 - **Trips:** an automatic logbook with GPS start/end and route, distance, duration, fuel used, **mileage (km/L)**, **cost**, average and top speed, max engine temperature, idle time and harsh driving.
@@ -52,7 +52,7 @@ It started as a dashboard for a 2024 Hyundai Creta and now works with most cars,
 - **Hidden data:** discover the modules in your car, read their part and software numbers, find hidden values, and make your own custom PIDs. All read-only.
 - **Reports & export:** a printable / PDF health report for your mechanic, trips as CSV, everything as JSON, and **Google Sheets** backup.
 - **Multiple vehicles:** cars, diesels, motorcycles and scooters, recognised automatically from the VIN.
-- **Bluetooth signal meter** so you know you're in range, plus **7 themes** (Midnight, Knight Rider, Dark Knight, Neon Grid, Retro Amber, Racing Red, Daylight).
+- **Bluetooth signal meter** so you know you're in range, plus **8 themes** (Emerald Pearl, Midnight, Knight Rider, Dark Knight, Neon Grid, Retro Amber, Racing Red, Daylight).
 
 ## What you need
 
@@ -95,22 +95,24 @@ Open **http://127.0.0.1:8765**. Find your COM port in *Device Manager → Ports 
 - Only one device can use the adapter. Stop the server (Ctrl+C) before connecting from your phone.
 - Trips you record in the laptop dashboard are also saved by the server (`trips.json`) so the MCP server can read them.
 
-## Tour of the tabs
+## Tour of the app
 
-| Tab | What's there |
+On a phone the four main pages are in the bar at the bottom and the rest are under **More**. On a laptop everything is in the side menu. Turn the phone sideways in its holder and the cluster fills the screen height.
+
+| Page | What's there |
 |---|---|
-| **Dashboard** | Gauges, key readings and a 2-minute trend chart. Tap ⓘ on anything for an explanation. |
-| **Diagnostics & codes** | Trouble codes with fixes, readiness, battery health + cranking test, live health checks, on-board test results, usage counters, symptom checker. |
-| **All live data** | Every sensor the ECU reports, grouped. |
-| **Vehicle & features** | VIN, ECU, calibration IDs, what your car exposes, odometer calibration. |
-| **Console** | Send raw *read-only* OBD requests. Anything that could change the car is blocked, with an explanation. |
+| **Drive** | Speed, revs and gear, coolant, battery, current trip, engine readings and a 2-minute trend chart. Tap any reading for an explanation. |
+| **Health** | Trouble codes with fixes, readiness, battery health + cranking test, live health checks, on-board test results, usage counters, symptom checker. |
 | **Trips** | Current trip, totals, past trips, driving coach, performance timers, alerts. |
-| **Under the hood** | The 3D car (exterior, interior and engine bay views), readings by system, cylinder health. |
-| **Hidden data** | Module scan, ECU identification, ID scanner + live byte watch, custom PIDs. |
+| **3D car** | The 3D car (exterior, interior and engine bay views), readings by system, cylinder health. |
+| **All live data** | Every sensor the ECU reports, grouped. |
+| **Vehicle** | VIN, ECU, calibration IDs, what your car exposes, odometer calibration. |
 | **Export & sync** | Health report (PDF/print), CSV/JSON export, restore from backup, Google Sheets. |
 | **Features & write mode** | Every feature with its risk level, and the guarded "clear codes" action. |
+| **Hidden data** | Module scan, ECU identification, ID scanner + live byte watch, custom PIDs. |
+| **Console** | Send raw *read-only* OBD requests. Anything that could change the car is blocked, with an explanation. |
 
-**Header:** tap the vehicle name to switch or edit vehicles. 📶 shows Bluetooth link quality, **?** opens help, and 🎨 changes the theme.
+**Header:** tap the vehicle name to switch or edit vehicles. The bars show Bluetooth link quality, and the padlock shows read-only mode (it turns red when you arm write mode). **Theme** and **Help** are under More.
 
 ## Trips, mileage & cost
 
@@ -239,14 +241,15 @@ Add a parameter to the web-app URL to try it without a car (simulated adapter, f
 ## Project layout (for developers)
 
 ```
-index.html        Dashboard UI (tabs, gauges, diagnostics, vehicles, themes, write mode)
+index.html        Dashboard UI (pages, cluster, diagnostics, vehicles, themes, write mode)
+ui.css            Themes, layout and components
 obd-engine.js     OBD engine: ELM327 protocol, PID decoding, DTCs, Mode 06/09, battery test,
                   read-only guard, Web Serial + Android-bridge transports, link quality, UDS reads
 obd-demo.js       Simulated ELM327 + ECUs for ?demo= modes and testing
 trips.js          Trip logbook, fuel model, GPS, missed-reading repair, fill-up calibration
 background.js     Recording with the phone locked (Android service control, screen wake lock on the web)
 driving.js        Driving coach (gear learning, clutch/shift/brake analysis, scores)
-hood.js           Systems panel, cylinder health, CSS-3D fallback engine, gauge tilt
+hood.js           Systems panel, cylinder health, CSS-3D fallback engine
 hood3d.js         WebGL 3D view (Three.js r160 via CDN import map)
 hidden.js         Manufacturer-data explorer and custom PIDs
 extras.js         Alerts, timers, report, CSV/JSON export, restore, Google Sheets sync

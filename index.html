@@ -9,279 +9,73 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#0a1f19">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="OBD Dashboard">
-<style>
-:root{
-  --bg:#0b0f14; --panel:#121821; --panel2:#18212d; --line:#243142; --text:#e6edf5; --muted:#8a9bb0;
-  --accent:#3fa7ff; --ok:#2fd17a; --warn:#ffb020; --bad:#ff4d5e; --needle:#ff5a36;
-}
-:root[data-theme="light"]{
-  --bg:#eef2f6; --panel:#ffffff; --panel2:#f4f7fa; --line:#d5dde6; --text:#0f1720; --muted:#5b6b7d;
-  --accent:#0a6fd6; --ok:#13a058; --warn:#c77a00; --bad:#d4263a; --needle:#e0401c;
-}
-/* ---------- themes ---------- */
-/* Knight Rider: black dash, red LED scanner sweeping under the header (faster as RPM climbs) */
-:root[data-theme="kitt"]{
-  --bg:#000; --panel:#0a0606; --panel2:#140a0a; --line:#2c0f0f; --text:#ffe4e1; --muted:#b0706a;
-  --accent:#ff2020; --ok:#39e07a; --warn:#ffb020; --bad:#ff2020; --needle:#ff2020; --glow:rgba(255,32,32,.55);
-}
-:root[data-theme="kitt"] .kitt{display:block;position:absolute;left:0;right:0;bottom:-1px;height:3px;overflow:hidden;background:#1a0000}
-:root[data-theme="kitt"] .kitt i{position:absolute;top:0;height:100%;width:22%;border-radius:3px;
-  background:linear-gradient(90deg,transparent,#ff1a1a 40%,#ff8a7a 50%,#ff1a1a 60%,transparent);
-  box-shadow:0 0 12px 3px rgba(255,20,20,.8);animation:kitt var(--scan,1.6s) ease-in-out infinite alternate}
-@keyframes kitt{from{left:-4%}to{left:82%}}
-:root[data-theme="kitt"] .big,:root[data-theme="kitt"] .mini .v span{font-family:Consolas,"Roboto Mono",monospace;text-shadow:0 0 8px var(--glow)}
-/* Dark Knight: matte black and charcoal, gold accents, a soft searchlight glow at the top */
-:root[data-theme="darkknight"]{
-  --bg:#07080a; --panel:#0f1114; --panel2:#171a1f; --line:#262a31; --text:#ebe8df; --muted:#8e8b80;
-  --accent:#f2c230; --ok:#5fd38a; --warn:#f2a530; --bad:#e5484d; --needle:#f2c230; --glow:rgba(242,194,48,.35);
-}
-:root[data-theme="darkknight"] body{background:radial-gradient(ellipse 70% 40% at 50% -8%,rgba(242,194,48,.13),transparent 70%) fixed,var(--bg)}
-:root[data-theme="darkknight"] .card,:root[data-theme="darkknight"] .mini{background:linear-gradient(180deg,#121519,#0d0f12)}
-/* Neon grid: deep navy with cyan and magenta glow */
-:root[data-theme="neon"]{
-  --bg:#05070d; --panel:#0a0f1c; --panel2:#0f1628; --line:#16304a; --text:#dff8ff; --muted:#6f93a8;
-  --accent:#19e6ff; --ok:#2bff9a; --warn:#ffd23f; --bad:#ff3d7f; --needle:#ff2bd6; --glow:rgba(25,230,255,.45);
-}
-:root[data-theme="neon"] .card,:root[data-theme="neon"] .mini{box-shadow:0 0 0 1px rgba(25,230,255,.15),0 0 22px rgba(25,230,255,.06)}
-/* Retro amber: 80s amber-on-black instrument cluster */
-:root[data-theme="amber"]{
-  --bg:#0a0600; --panel:#120c02; --panel2:#1b1304; --line:#3a2808; --text:#ffcc66; --muted:#b08440;
-  --accent:#ffb000; --ok:#c6e35a; --warn:#ff8a00; --bad:#ff4a2a; --needle:#ffb000; --glow:rgba(255,176,0,.45);
-}
-:root[data-theme="amber"] .big,:root[data-theme="amber"] .mini .v span{font-family:Consolas,"Roboto Mono",monospace}
-/* Racing: carbon black with race red */
-:root[data-theme="racing"]{
-  --bg:#0c0c0e; --panel:#151518; --panel2:#1d1d21; --line:#2c2c32; --text:#f5f5f7; --muted:#9a9aa3;
-  --accent:#e10600; --ok:#2fd17a; --warn:#ffb020; --bad:#ff3b30; --needle:#e10600; --glow:rgba(225,6,0,.4);
-}
-:root[data-theme="racing"] .card,:root[data-theme="racing"] .mini{background:repeating-linear-gradient(45deg,#151518 0 6px,#17171a 6px 12px)}
-/* glowing needles + values for the "lit" themes */
-:root[data-theme="kitt"] .needle,:root[data-theme="neon"] .needle,:root[data-theme="amber"] .needle,:root[data-theme="darkknight"] .needle,:root[data-theme="racing"] .needle{filter:drop-shadow(0 0 5px var(--glow))}
-:root[data-theme="kitt"] .card,:root[data-theme="kitt"] .mini{box-shadow:inset 0 0 0 1px #2c0f0f,0 0 18px rgba(255,0,0,.05)}
-header{position:sticky}
-.theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
-.theme-card{border:2px solid var(--line);border-radius:12px;padding:0;overflow:hidden;cursor:pointer;background:none;color:inherit;font:inherit;text-align:left}
-.theme-card.on{border-color:var(--accent)}
-.theme-card .sw{height:58px;position:relative}
-.theme-card .nm{padding:7px 10px;font-size:13px;font-weight:600;background:var(--panel2)}
-
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
-.hdr-top{display:flex;align-items:center;gap:8px}
-.hdr-title{flex:1;min-width:0}
-.hdr-title h1,.hdr-title .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hdr-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
-.hdr-pills .mode{margin-left:auto}
-.btn.icon{width:36px;height:36px;padding:0;display:grid;place-items:center;flex:none}
-#connectBtn{flex:none}
-.kitt{display:none}
-#vehTitle{cursor:pointer}
-/* report view + printing */
-#reportView{display:none}
-body.reporting #reportView{display:block;position:fixed;inset:0;z-index:40;overflow:auto;background:#fff;color:#111}
-body.reporting > header, body.reporting > nav, body.reporting > main{display:none}
-.rep-bar{position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:10px 16px;background:#f2f4f7;border-bottom:1px solid #ddd}
-.rep-bar .btn{background:#fff;color:#111;border-color:#ccc}.rep-bar .btn.primary{background:#0a6fd6;color:#fff;border-color:#0a6fd6}
-.rep{max-width:820px;margin:0 auto;padding:20px 18px 40px;font:13px/1.45 system-ui,sans-serif}
-.rep h1{font-size:22px;margin:0 0 4px}.rep h2{font-size:15px;margin:20px 0 6px;border-bottom:2px solid #0a6fd6;padding-bottom:3px}.rep h3{font-size:13px}
-.rep table{width:100%;border-collapse:collapse}.rep td,.rep th{border-bottom:1px solid #e3e6ea;padding:5px 6px;text-align:left;vertical-align:top}
-.rep .muted{color:#667}
-@media print{ .rep-bar{display:none} body.reporting #reportView{position:static;overflow:visible} body{background:#fff} }
-.vgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
-.vf{display:grid;gap:3px;font-size:12px;color:var(--muted);min-width:0}
-.vf input,.vf select{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit;font-size:14px}
-#vehTitle:hover{color:var(--accent)}
-.bars{display:inline-flex;align-items:flex-end;gap:2px;height:12px;margin-right:2px}
-.bars i{width:3px;background:var(--line);border-radius:1px}
-.bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:7px}.bars i:nth-child(3){height:10px}.bars i:nth-child(4){height:13px}
-.bars i.on{background:var(--lc,var(--ok))}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(140%);z-index:60;max-width:calc(100% - 32px);
-  background:var(--panel);border:1px solid var(--bad);color:var(--text);border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.45);
-  transition:transform .3s;font-size:13.5px}
-#toast.show{transform:translateX(-50%) translateY(0)}
-#toast.ok{border-color:var(--ok)}
-header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
-header .sub{color:var(--muted);font-size:12px}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:12px;white-space:nowrap}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
-.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)} .dot.bad{background:var(--bad)} .dot.warn{background:var(--warn)}
-.spacer{flex:1}
-nav{display:flex;gap:4px;padding:8px 16px;overflow-x:auto;border-bottom:1px solid var(--line);background:var(--panel)}
-nav button{background:none;border:0;color:var(--muted);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer;white-space:nowrap}
-nav button.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
-main{padding:16px;max-width:1280px;margin:0 auto}
-section{display:none} section.on{display:block}
-.grid{display:grid;gap:14px}
-.g-gauges{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
-.g-cards{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
-.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 10px;font-weight:600}
-.gauge{display:flex;flex-direction:column;align-items:center}
-.gauge svg{width:100%;max-width:300px;height:auto}
-.gauge .label{color:var(--muted);font-size:12px;margin-top:-6px}
-.needle{transition:transform .35s cubic-bezier(.3,.7,.3,1);transform-origin:150px 150px}
-.big{font-variant-numeric:tabular-nums}
-.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
-.mini{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.mini .k{color:var(--muted);font-size:11.5px}
-.mini .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
-.mini .v small{font-size:12px;color:var(--muted);font-weight:500;margin-left:3px}
-.bar{height:6px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-top:6px}
-.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
-table{width:100%;border-collapse:collapse}
-td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{color:var(--muted);font-weight:500;font-size:12px}
-td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.pid{color:var(--muted);font-family:ui-monospace,Consolas,monospace;font-size:11px}
-.tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600}
-.tag.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
-.tag.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
-.tag.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
-.tag.mute{background:var(--panel2);color:var(--muted)}
-.hero{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.hero .icon{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;font-size:26px}
-.hero .icon.ok{background:color-mix(in srgb,var(--ok) 18%,transparent)} .hero .icon.bad{background:color-mix(in srgb,var(--bad) 18%,transparent)}
-.hero h3{margin:0;font-size:20px}
-.muted{color:var(--muted)}
-.dtc{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:var(--panel2)}
-.dtc .code{font-family:ui-monospace,Consolas,monospace;font-size:18px;font-weight:700}
-.dtc ul{margin:6px 0 0 18px;padding:0}
-button.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);padding:8px 14px;border-radius:9px;font:inherit;cursor:pointer}
-button.btn:hover{border-color:var(--accent)}
-button.btn.danger{border-color:var(--bad);color:var(--bad)}
-button.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button:disabled{opacity:.45;cursor:not-allowed}
-input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit;min-width:0}
-.console{background:#05080c;color:#9fe3b0;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;border-radius:10px;padding:10px;height:280px;overflow:auto;white-space:pre-wrap}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.chk{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);align-items:flex-start}
-.chk .tag{flex:none;min-width:24px;text-align:center}
-.chk:last-child{border-bottom:0}
-.chk b{display:block}
-.sym{display:flex;flex-wrap:wrap;gap:6px}
-.sym label{border:1px solid var(--line);border-radius:999px;padding:5px 11px;cursor:pointer;background:var(--panel2);font-size:13px}
-.sym input{display:none}
-.sym input:checked+span{color:var(--accent);font-weight:600}
-canvas{width:100%;height:170px;display:block}
-.mode{cursor:pointer}
-.mode.write{background:color-mix(in srgb,var(--bad) 22%,transparent);border-color:var(--bad);color:var(--bad);font-weight:700}
-.banner{padding:10px 14px;border-radius:10px;margin-bottom:12px;border:1px solid var(--line);background:var(--panel2)}
-.banner.bad{border-color:var(--bad)}
-.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
-.feat div{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:13px}
-details.wf{border:1px solid var(--line);border-radius:12px;background:var(--panel2);margin-top:8px}
-details.wf summary{list-style:none;cursor:pointer;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-details.wf summary::-webkit-details-marker{display:none}
-details.wf summary .t{font-weight:650;flex:1;min-width:180px}
-details.wf summary::after{content:"▸";color:var(--muted);transition:transform .2s}
-details.wf[open] summary::after{transform:rotate(90deg)}
-details.wf .body{padding:0 14px 14px;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
-details.wf .body h4{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
-details.wf .body ul,details.wf .body ol{margin:0;padding-left:18px}
-details.wf .body p{margin:0}
-.chipbtn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
-.chipbtn.on{border-color:var(--accent);color:var(--accent)}
-.tag.info{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
-.warnbox{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:10px;padding:10px 12px}
-.warnbox.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
-.warnbox h4{color:var(--warn)!important} .warnbox.bad h4{color:var(--bad)!important}
-.warnbox ul{margin:4px 0 0;padding-left:18px}
-.stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.stat .k{color:var(--muted);font-size:11.5px} .stat .v{font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
-.stat .s{font-size:12px;color:var(--muted)}
-.phase{font-size:22px;font-weight:800;text-align:center;padding:10px;border-radius:10px;background:var(--panel2)}
-.phase.go{background:var(--bad);color:#fff;animation:pulse 0.8s infinite alternate}
-@keyframes pulse{from{opacity:1}to{opacity:.6}}
-dialog{max-height:85vh;overflow:auto}
-[data-info]{cursor:help}
-tr[data-info] td:first-child::after,.mini[data-info] .k::after,.stat[data-info] .k::after,.gauge[data-info] h2::after{content:" ⓘ";color:var(--muted);opacity:.7;font-size:.9em}
-tr[data-info]:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
-#tip{position:fixed;z-index:50;max-width:300px;background:var(--panel);color:var(--text);border:1px solid var(--accent);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:none;display:none}
-#tip b{display:block;margin-bottom:3px}
-#tip .n{color:var(--ok);margin-top:4px}
-.infogrid{display:grid;gap:10px}
-.infogrid h4{margin:0 0 3px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
-.infogrid p{margin:0}
-.bignum{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;max-width:520px;width:calc(100% - 32px)}
-dialog::backdrop{background:rgba(0,0,0,.6)}
-@media (max-width:600px){
-  header h1{font-size:15px} .mini .v{font-size:19px} main{padding:10px}
-  header{padding:8px 12px} .pill{font-size:11px;padding:3px 8px} .btn.icon{width:32px;height:32px}
-  .hdr-pills{gap:5px;margin-top:6px}
-  header .sub{font-size:11px}
-  .g-gauges{grid-template-columns:1fr 1fr;gap:8px}
-  .card.gauge{padding:8px 6px} .card.gauge h2{font-size:10px;letter-spacing:.4px;margin-bottom:2px}
-  #batNote{display:none} #batState,#batHealthMini{font-size:11px;text-align:center}
-  .minis{grid-template-columns:1fr 1fr;gap:8px} .mini{padding:8px 10px}
-  nav{padding:6px 10px} nav button{padding:7px 10px}
-  .card{padding:12px}
-}
-</style>
+<link rel="stylesheet" href="ui.css?v=24">
 </head>
 <body>
 <header>
   <div class="hdr-top">
     <div class="hdr-title">
-      <h1 id="vehTitle" title="Switch or edit vehicle">My vehicle ▾</h1>
-      <div class="sub" id="subtitle">OBD-II · connecting…</div>
+      <h1 id="vehTitle" title="Switch or edit vehicle">My vehicle</h1>
+      <div class="hdr-sub"><span class="dot" id="connDot"></span><span id="connTxt">Connecting</span><span id="subtitle"></span></div>
     </div>
-    <button class="btn primary" id="connectBtn" style="display:none">🔗 Connect</button>
-    <button class="btn icon" id="helpBtn" title="Help">?</button>
-    <button class="btn icon" id="themeBtn" title="Themes">🎨</button>
-  </div>
-  <div class="hdr-pills">
-    <span class="pill"><span class="dot" id="connDot"></span><span id="connTxt">Connecting</span></span>
+    <span class="pill" id="hdrMil" data-on="0"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10h3l2-2h5v3h2v-1h2v7h-2v-1h-2v2H9l-3-3zM3 10v6M11 5h4M13 5v3"/></svg><span id="milTxt"></span></span>
     <span class="pill" id="hdrLink" data-info="LINK" style="display:none"><span class="bars" id="linkBars"><i></i><i></i><i></i><i></i></span><span id="linkTxt">–</span></span>
-    <span class="pill">🔋 <span id="hdrVolt">–</span></span>
-    <span class="pill" id="hdrMil">MIL –</span>
-    <span class="pill mode" id="modePill" title="Click to change mode">🔒 READ-ONLY</span>
+    <span class="pill" title="Battery voltage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="11" rx="1.500"/><path d="M7 8V5M17 8V5M6.500 13.500h3M14.500 13.500h3M16 12v3"/></svg><span id="hdrVolt">–</span></span>
+    <button class="pill" type="button" id="modePill" title="Read-only. Tap for write mode" aria-label="Read-only mode"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="t" id="modeTxt">Read-only</span></button>
+    <button class="btn primary" id="connectBtn" style="display:none">Connect</button>
   </div>
   <div class="kitt" aria-hidden="true"><i></i></div>
 </header>
-<nav id="tabs">
-  <button data-t="dash" class="on">Dashboard</button>
-  <button data-t="diag">Diagnostics &amp; codes</button>
-  <button data-t="data">All live data</button>
-  <button data-t="vehicle">Vehicle &amp; features</button>
-  <button data-t="console">Console</button>
-  <button data-t="trips">Trips</button>
-  <button data-t="hood">Under the hood</button>
-  <button data-t="hidden">Hidden data</button>
-  <button data-t="export">Export &amp; sync</button>
-  <button data-t="write">Features &amp; write mode</button>
+<nav id="tabs" aria-label="Main">
+  <button data-t="dash" class="on"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a9 9 0 1 1 16 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1"/></svg>Drive</button>
+  <button data-t="diag"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2.5-6H21"/></svg>Health</button>
+  <button data-t="trips"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg>Trips</button>
+  <button data-t="hood"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-3.5l3-1 2.2-4h7.3l3 4 2.5 1V16"/><path d="M3 16h2M9.5 16h5M19 16h2"/><circle cx="7.2" cy="16.5" r="2"/><circle cx="16.8" cy="16.5" r="2"/></svg>3D car</button>
+  <button id="moreBtn" type="button" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</button>
+  <div class="nav-more" id="navMore">
+    <button data-t="data"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/></svg>All live data</button>
+    <button data-t="vehicle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.6-1.6 5.4-1.6 6 0M14.5 10h3.5M14.5 14h3.5"/></svg>Vehicle</button>
+    <button data-t="export"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M4 15v4h16v-4"/></svg>Export &amp; sync</button>
+    <hr>
+    <button data-t="write"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.500-5.500a4 4 0 0 0 5-5L15 12l-3-3z"/></svg>Features &amp; write mode</button>
+    <button data-t="hidden"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.500-4.500"/></svg>Hidden data</button>
+    <button data-t="console"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l5 5-5 5M12 17h7"/></svg>Console</button>
+    <hr>
+    <button type="button" id="themeBtn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Theme</button>
+    <button type="button" id="helpBtn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 .8-1 1.700M12 16.800v.1"/></svg>Help</button>
+  </div>
 </nav>
 <main>
   <div class="banner bad" id="discBanner" style="display:none"></div>
 
   <!-- DASHBOARD -->
   <section id="dash" class="on">
-    <div class="grid g-gauges">
-      <div class="card gauge" data-info="0C"><h2>Engine speed</h2><svg id="gRpm" viewBox="0 0 300 230"></svg></div>
-      <div class="card gauge" data-info="0D"><h2>Vehicle speed</h2><svg id="gSpd" viewBox="0 0 300 230"></svg></div>
-      <div class="card gauge" data-info="67"><h2>Coolant temperature</h2><svg id="gTmp" viewBox="0 0 300 230"></svg></div>
-      <div class="card gauge" data-info="BAT"><h2>12 V battery</h2><svg id="gBat" viewBox="0 0 300 230"></svg>
-        <div class="label" id="batState" style="margin-top:2px;font-weight:600"></div>
-        <div class="label" id="batNote" style="text-align:center;margin-top:4px"></div>
-        <div class="label" id="batHealthMini" style="margin-top:6px"></div></div>
-    </div>
-    <div class="minis" id="minis"></div>
-    <div class="card" style="margin-top:14px"><h2>Last 2 minutes</h2>
-      <div class="row muted" style="font-size:12px;margin-bottom:6px">
-        <span style="color:#ff5a36">■ RPM</span><span style="color:#3fa7ff">■ Speed</span><span style="color:#2fd17a">■ Coolant</span><span style="color:#ffb020">■ Load</span>
+    <div class="drive-top">
+      <div class="cluster"><svg id="cluster" viewBox="0 0 360 262" role="img" aria-label="Speed and engine speed"></svg></div>
+      <div>
+        <div class="scales">
+          <div class="scale" id="scTmp"><span class="k">Coolant temperature</span><b>–</b><div class="track"></div></div>
+          <div class="scale" id="scBat" data-info="BAT"><span class="k">Battery</span><b>–</b><div class="track"></div>
+            <div class="s"><span id="batState"></span> <span id="batHealthMini"></span></div><div class="s" id="batNote" hidden></div></div>
+        </div>
+        <button class="tripstrip" type="button" id="tripStrip"><span class="wide k">Trips record automatically while you drive</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
-      <canvas id="chart"></canvas>
     </div>
+    <h2 class="sub-t">Engine readings</h2>
+    <div class="minis" id="minis"></div>
+    <h2 class="sub-t">Last 2 minutes</h2>
+    <div class="legend"><span><i style="background:var(--text)"></i>Speed</span><span><i style="background:var(--c-rpm)"></i>RPM</span><span><i style="background:var(--ok)"></i>Coolant</span><span><i style="background:var(--c-load)"></i>Load</span></div>
+    <canvas id="chart"></canvas>
   </section>
 
   <!-- DIAGNOSTICS -->
   <section id="diag">
+    <h2 class="page-t">Health</h2>
     <div class="grid g-cards">
       <div class="card" style="grid-column:1/-1">
         <div class="hero">
@@ -323,6 +117,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
   <!-- ALL DATA -->
   <section id="data">
+    <h2 class="page-t">All live data</h2>
     <div class="row" style="margin-bottom:12px">
       <input type="text" id="filter" placeholder="Filter parameters…" style="flex:1;max-width:340px">
       <button class="btn" id="csvBtn">⬇ Export history CSV</button>
@@ -332,6 +127,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
   <!-- VEHICLE -->
   <section id="vehicle">
+    <h2 class="page-t">Vehicle</h2>
     <div class="grid g-cards">
       <div class="card"><h2>Identity</h2><table id="vinfo"></table></div>
       <div class="card"><h2>Adapter &amp; link</h2><table id="ainfo"></table></div>
@@ -358,10 +154,11 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
   <!-- TRIPS -->
   <section id="trips">
+    <h2 class="page-t">Trips</h2>
     <div class="card"><h2>Current trip</h2><div id="tripLive"></div></div>
     <div class="card"><h2>Recording with the phone locked</h2><div id="bgBox"></div></div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:14px" id="tripSummary"></div>
-    <div class="card" style="margin-top:14px"><h2>🎓 Driving coach</h2><div id="coachBox"></div></div>
+    <div class="card" style="margin-top:14px"><h2>Driving coach</h2><div id="coachBox"></div></div>
     <div class="card" style="margin-top:14px"><h2>Past trips</h2>
       <p class="muted" style="margin-top:0;font-size:12.5px">Every drive is saved automatically on this device. Tap a trip for its route, charts and details.
         Mileage is estimated from engine data. <button class="btn" type="button" id="tripCalBtn" style="padding:3px 10px">⛽ Calibrate with a fill-up</button> makes it match your pump.</p>
@@ -374,7 +171,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
   <!-- UNDER THE HOOD -->
   <section id="hood">
-    <div class="card"><h2>Live 3D engine</h2>
+    <h2 class="page-t">3D car</h2>
+    <div class="card"><h2>Your car, live</h2>
       <div class="e3-wrap" id="e3wrap"><div class="e3-scene" id="e3scene"></div><div class="e3-hint">drag to rotate · pistons move with RPM · parts colour with temperature</div></div>
       <div class="sysgrid" id="sysGrid"></div>
       <p class="muted" style="font-size:12px;margin-bottom:0">Tap a system to highlight it on the engine, or tap a reading for what it means.</p></div>
@@ -383,15 +181,16 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
   <!-- HIDDEN DATA -->
   <section id="hidden">
+    <h2 class="page-t">Hidden data</h2>
     <div class="card"><h2>Hidden manufacturer data</h2>
       <p class="muted" style="margin-top:0">Beyond standard OBD, every module in the car answers manufacturer "read data" requests (UDS, ISO 14229).
         This tab only uses read services (0x22 / 0x21 / 0x1A). It never opens diagnostic sessions, unlocks security, runs routines or writes anything.
         Works in the Android app (direct Bluetooth) on CAN vehicles.</p><div id="hStatus"></div></div>
-    <div class="card" style="margin-top:14px"><h2>1 · Modules in this car</h2>
+    <div class="card" style="margin-top:14px"><h2>1. Modules in this car</h2>
       <div class="row" style="margin-bottom:8px"><button class="btn primary" type="button" id="hScanMods">🔎 Scan common modules</button>
         <button class="btn" type="button" id="hScanDeep">Deep scan (all addresses, about 1 min)</button></div>
       <div id="hScanProg"></div><div id="hModules"></div></div>
-    <div class="card" style="margin-top:14px"><h2>2 · Find hidden values</h2>
+    <div class="card" style="margin-top:14px"><h2>2. Find hidden values</h2>
       <p class="muted" style="margin-top:0;font-size:12.5px">Scan a range of data IDs on a module and see which ones answer. Then <b>Watch</b> them with the engine running:
         the app highlights changing bytes and spots which byte follows RPM, speed or temperature. Turn any of them into a custom PID below.</p>
       <div class="vgrid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">
@@ -401,11 +200,12 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <div class="row" style="margin-top:8px"><button class="btn primary" type="button" id="hScanIds">Scan IDs</button><button class="btn" type="button" id="hClearRes">Clear results</button></div>
       <div id="hResults" style="margin-top:8px;max-height:320px;overflow:auto"></div>
       <h3 style="font-size:13px;margin:14px 0 6px">Live watch</h3><div id="hWatch"></div></div>
-    <div class="card" style="margin-top:14px"><h2>3 · My custom PIDs</h2><div id="hCustom"></div></div>
+    <div class="card" style="margin-top:14px"><h2>3. My custom PIDs</h2><div id="hCustom"></div></div>
   </section>
 
   <!-- EXPORT & SYNC -->
   <section id="export">
+    <h2 class="page-t">Export &amp; sync</h2>
     <div class="grid g-cards">
       <div class="card"><h2>Health report</h2><p class="muted" style="margin-top:0">Vehicle, trouble codes with fixes, readiness, battery, trips and a live snapshot. Print it or save as PDF to share with a mechanic.</p>
         <button class="btn primary" type="button" id="expReport">📄 Create report</button></div>
@@ -414,12 +214,13 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <p class="muted" style="font-size:12.5px;margin-bottom:6px">Everything is stored on this device first and works without internet. Uninstalling the app erases it, so save an
           <b>Everything (JSON)</b> backup first, then restore it here after reinstalling.</p>
         <button class="btn" type="button" id="expRestore">♻ Restore from backup…</button></div>
-      <div class="card" style="grid-column:1/-1"><h2>☁ Google Sheets backup</h2><div id="syncBox"></div></div>
+      <div class="card" style="grid-column:1/-1"><h2>Google Sheets backup</h2><div id="syncBox"></div></div>
     </div>
   </section>
 
   <!-- CONSOLE -->
   <section id="console">
+    <h2 class="page-t">Console</h2>
     <div class="card">
       <h2>Read-only command console</h2>
       <p class="muted" style="margin-top:0">Send raw ELM327 or OBD requests. Only read services (01, 02, 03, 06, 07, 09, 0A) and info AT commands are allowed. Everything else is blocked by the server.</p>
@@ -434,6 +235,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
   <!-- WRITE -->
   <section id="write">
+    <h2 class="page-t">Features &amp; write mode</h2>
     <div class="grid g-cards">
       <div class="card">
         <h2>Mode</h2>
@@ -524,6 +326,7 @@ const fmt = (v, d = 0) => v == null || v === "" ? "–" : (typeof v === "number"
 // ------------------------------------------------------------------ themes
 // [id, name, background, panel, accent, needle]
 const THEMES = [
+  ["emerald", "Emerald Pearl", "#0a1f19", "#112e26", "#e6cf95", "#f5f0e1"],
   ["dark", "Midnight", "#0b0f14", "#121821", "#3fa7ff", "#ff5a36"],
   ["kitt", "Knight Rider", "#000000", "#0a0606", "#ff2020", "#ff2020"],
   ["darkknight", "Dark Knight", "#07080a", "#0f1114", "#f2c230", "#f2c230"],
@@ -536,11 +339,16 @@ function applyTheme(id) {
   const t = THEMES.find(x => x[0] === id) || THEMES[0];
   document.documentElement.dataset.theme = t[0];
   try { localStorage.setItem("obdTheme", t[0]); } catch (e) {}
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t[3]);
-  try { window.AndroidBT?.setBarColor?.(t[3]); } catch (e) {}   // Android app: status/nav bar colour
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t[2]);
+  try { window.AndroidBT?.setBarColor?.(t[2]); } catch (e) {}   // Android app: status/nav bar colour
   if (typeof drawChart === "function" && S) drawChart();
 }
-try { applyTheme(localStorage.getItem("obdTheme") || "dark"); } catch (e) { applyTheme("dark"); }
+try {
+  // the old default ("dark" was saved for everyone, chosen or not) moves to the new default once
+  let th = localStorage.getItem("obdTheme");
+  if (!localStorage.getItem("obdThemeV2")) { localStorage.setItem("obdThemeV2", "1"); if (th === "dark") th = null; }
+  applyTheme(th || "emerald");
+} catch (e) { applyTheme("emerald"); }
 $("#themeBtn").onclick = () => {
   const cur = document.documentElement.dataset.theme;
   warnBox("Choose a theme", `<div class="theme-grid">${THEMES.map(([id, nm, bg, pn, ac, nd]) => `
@@ -558,8 +366,12 @@ $("#themeBtn").onclick = () => {
     document.querySelectorAll(".theme-card").forEach(c => c.classList.toggle("on", c === b));
   };
 };
-document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+const openMore = on => { $("#tabs").classList.toggle("open", on); $("#moreBtn").setAttribute("aria-expanded", on); };
+$("#moreBtn").onclick = () => openMore(!$("#tabs").classList.contains("open"));
+document.addEventListener("click", e => { if (!e.target.closest("#moreBtn") && !(e.target.id === "navMore")) openMore(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") openMore(false); });
+document.querySelectorAll("#tabs button[data-t]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b || (x.id === "moreBtn" && !!b.closest("#navMore"))));
   document.querySelectorAll("main section").forEach(s => s.classList.toggle("on", s.id === b.dataset.t));
   scrollTo(0, 0);
   if (b.dataset.t === "write") loadLog();
@@ -591,7 +403,7 @@ const INFO = {
  "2D":["EGR error","Difference between commanded and actual EGR.","Near 0 %.","Large persistent error means a sticking EGR/VVT component."],
  "2E":["Commanded evaporative purge","How much the ECU opens the purge valve to burn fuel vapour from the charcoal canister.","0 % when cold or idle, varies 0–100 % when warm and cruising.","Purge always 0 % when warm points to an evap system issue. A purge valve stuck open causes rough idle after refuelling."],
  "30":["Warm-ups since codes cleared","Number of times the engine warmed up (by at least 22 °C to over 70 °C) since codes were last cleared.","Grows with use.","Resets to 0 when codes are cleared, which is a hint someone cleared codes recently (e.g. before selling a car)."],
- "31":["Distance since codes cleared (not odometer)","Engine computer counter of km since trouble codes were last cleared. It is NOT the odometer.","Typically 2–3 % different from your cluster odometer, and may include factory or transit distance. See Vehicle & features → Distance & odometer.","A low value on a used car means codes were cleared recently."],
+ "31":["Distance since codes cleared (not odometer)","Engine computer counter of km since trouble codes were last cleared. It is NOT the odometer.","Typically 2–3 % different from your cluster odometer, and may include factory or transit distance. See Vehicle, Distance & odometer.","A low value on a used car means codes were cleared recently."],
  "33":["Barometric pressure","Outside air pressure, used for altitude compensation.","About 101 kPa at sea level, about 90 kPa at 1,000 m. It changes slightly with weather.",""],
  "3C":["Catalyst temperature (B1S1)","Estimated temperature of the catalytic converter.","400–800 °C when running. It stays warm for a while after the engine stops.","Above 850–900 °C points to misfire or rich running, which damages the catalyst."],
  "41":["Monitor status this drive cycle","Which self-tests have completed during the current trip.","See the Readiness monitors card.",""],
@@ -667,30 +479,42 @@ function arc(cx, cy, r, a0, a1) {
   const [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1);
   return `M${x0} ${y0} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
-const A0 = -125, A1 = 125;
-function makeGauge(svg, o) {
-  const ang = v => A0 + (A1 - A0) * Math.min(1, Math.max(0, (v - o.min) / (o.max - o.min)));
-  let h = `<path d="${arc(150,150,118,A0,A1)}" stroke="var(--panel2)" stroke-width="16" fill="none" stroke-linecap="round"/>`;
-  (o.zones || []).forEach(z => h += `<path d="${arc(150,150,118,ang(z[0]),ang(z[1]))}" stroke="${z[2]}" stroke-width="16" fill="none" opacity=".85"/>`);
-  h += `<path id="${svg.id}Fill" d="" stroke="var(--accent)" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9"/>`;
-  for (let v = o.min; v <= o.max + 1e-9; v += o.minor) {
-    const major = Math.abs((v - o.min) / o.major - Math.round((v - o.min) / o.major)) < 1e-6;
-    const a = ang(v), [x0, y0] = polar(150,150,major ? 98 : 104,a), [x1, y1] = polar(150,150,108,a);
-    h += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--muted)" stroke-width="${major ? 2.2 : 1}"/>`;
-    if (major) { const [tx, ty] = polar(150,150,84,a); h += `<text x="${tx}" y="${ty + 4}" fill="var(--muted)" font-size="12" text-anchor="middle">${o.tick ? o.tick(v) : v}</text>`; }
+// The cluster: engine speed sweeps around a large digital speed.
+const CX = 180, CY = 172, CR = 146, A0 = -112, A1 = 112;
+let setCluster = () => {}, setTmp = () => {}, setBat = () => {};
+function makeCluster(max, redline, major) {
+  const ang = v => A0 + (A1 - A0) * Math.min(1, Math.max(0, v / max)), svg = $("#cluster");
+  let h = `<g data-info="0C"><path class="cl-track" d="${arc(CX, CY, CR, A0, A1)}"/><path class="cl-red" d="${arc(CX, CY, CR, ang(redline), A1)}"/>
+    <path class="cl-fill" id="clFill" pathLength="100" stroke-dasharray="100 200" stroke-dashoffset="100" d="${arc(CX, CY, CR, A0, A1)}"/>`;
+  for (let v = 0; v <= max + 1e-9; v += major / 2) {
+    const a = ang(v), whole = Math.abs(v / major - Math.round(v / major)) < 1e-6;
+    if (v > 0 && v < max) { const [x0, y0] = polar(CX, CY, whole ? CR - 11 : CR + 5, a), [x1, y1] = polar(CX, CY, CR + 11, a); h += `<line class="cl-mark" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}"/>`; }
+    if (whole) { const [x, y] = polar(CX, CY, CR - 27, a); h += `<text class="cl-tick${v >= redline ? " red" : ""}" x="${x}" y="${y}">${v / 1000}</text>`; }
   }
-  h += `<g class="needle" id="${svg.id}N" style="transform:rotate(${A0}deg)"><path d="M147 150 L150 46 L153 150 Z" fill="var(--needle)"/></g>
-        <circle cx="150" cy="150" r="9" fill="var(--panel2)" stroke="var(--needle)" stroke-width="2"/>
-        <text x="150" y="196" text-anchor="middle" font-size="34" font-weight="700" fill="var(--text)" class="big" id="${svg.id}V">–</text>
-        <text x="150" y="216" text-anchor="middle" font-size="12" fill="var(--muted)">${o.unit}</text>`;
+  h += `</g><text class="cl-side" x="${CX}" y="92" id="clGear"></text>
+    <g data-info="0D"><text class="cl-speed" x="${CX}" y="190" id="clSpd">–</text><text class="cl-unit" x="${CX}" y="213">km/h</text></g>
+    <text class="cl-side" data-info="0C" x="${CX}" y="246" id="clRpm"></text>`;
   svg.innerHTML = h;
-  return v => {
-    const a = v == null ? A0 : ang(v);
-    $(`#${svg.id}N`).style.transform = `rotate(${a}deg)`;
-    $(`#${svg.id}V`).textContent = v == null ? "–" : (o.fmt ? o.fmt(v) : Math.round(v));
-    $(`#${svg.id}Fill`).setAttribute("d", v == null || a <= A0 + .5 ? "" : arc(150,150,132,A0,a));
-    const z = (o.zones || []).find(z => v >= z[0] && v <= z[1]);
-    $(`#${svg.id}V`).setAttribute("fill", z && z[3] ? z[2] : "var(--text)");
+  setCluster = (rpm, spd) => {
+    const f = $("#clFill"); f.style.strokeDashoffset = 100 - 100 * Math.min(1, Math.max(0, (rpm || 0) / max));
+    f.style.visibility = rpm ? "" : "hidden";                  // no rounding sliver at zero
+    f.classList.toggle("hot", rpm >= redline);
+    $("#clSpd").textContent = spd == null ? "–" : Math.round(spd); $("#clSpd").classList.toggle("none", spd == null);
+    $("#clRpm").textContent = rpm == null ? "" : `${Math.round(rpm).toLocaleString()} rpm`;
+    const g = window.COACH?.state?.gear; $("#clGear").textContent = g >= 0 && spd > 5 && typeof gearName === "function" ? `Gear ${gearName(g)}` : "";
+  };
+}
+// A straight scale with coloured zones: [from, to, colour]
+function makeScale(el, o) {
+  const pos = v => Math.min(100, Math.max(0, (v - o.min) / (o.max - o.min) * 100));
+  el.querySelector(".track").innerHTML = o.zones.map(z => `<i style="flex:${z[1] - z[0]};background:${z[2]}"></i>`).join("") + "<u></u>";
+  const u = el.querySelector("u"), b = el.querySelector("b"), cells = el.querySelectorAll(".track i");
+  return (v, txt) => {
+    u.parentElement.hidden = v == null; if (v != null) u.style.left = pos(v) + "%";
+    const k = v == null ? -1 : o.zones.findIndex((z, i) => v < z[1] || i === o.zones.length - 1);
+    cells.forEach((c, i) => c.classList.toggle("at", i === k));
+    b.textContent = txt ?? (v == null ? "–" : `${Math.round(v)} ${o.unit}`);
+    b.style.color = k >= 0 && /bad|warn/.test(o.zones[k][2]) && !(o.coldOk && k === 0) ? o.zones[k][2] : "";
   };
 }
 // ------------------------------------------------------------------ vehicle profiles ("My vehicles")
@@ -759,28 +583,27 @@ function infoNormal(k) {
   return t.replace("{redline}", v.redline);
 }
 
-let gRpm, gSpd, gTmp, gaugeKey = "";
+let gaugeKey = "";
 function buildGauges() {
-  const v = VEH(), tp = tempPid(), key = [v.rpmMax, v.redline, v.speedMax, tp].join("|");
+  const v = VEH(), tp = tempPid(), key = [v.rpmMax, v.redline, tp].join("|");
   if (key === gaugeKey) return; gaugeKey = key;
-  const major = v.rpmMax > 10000 ? 2000 : 1000;
-  gRpm = makeGauge($("#gRpm"), {min: 0, max: v.rpmMax, major, minor: major / 4, unit: "rpm", tick: x => x / 1000,
-    zones: [[Math.max(0, v.redline - (v.rpmMax > 9000 ? 1000 : 500)), v.redline, "var(--warn)", 1], [v.redline, v.rpmMax, "var(--bad)", 1]]});
-  const sMajor = v.speedMax > 160 ? 20 : 10;
-  gSpd = makeGauge($("#gSpd"), {min: 0, max: v.speedMax, major: sMajor, minor: sMajor / 2, unit: "km/h"});
-  const isIat = tp === "0F", isOil = tp === "5C";
-  gTmp = makeGauge($("#gTmp"), isIat ? {min: -10, max: 80, major: 10, minor: 5, unit: "°C intake air",
-      zones: [[-10, 50, "var(--ok)", 0], [50, 65, "var(--warn)", 1], [65, 80, "var(--bad)", 1]]}
-    : isOil ? {min: 40, max: 150, major: 10, minor: 5, unit: "°C engine oil",
-      zones: [[40, 70, "var(--accent)", 1], [70, 120, "var(--ok)", 0], [120, 135, "var(--warn)", 1], [135, 150, "var(--bad)", 1]]}
-    : {min: 40, max: 130, major: 10, minor: 5, unit: "°C coolant",
-      zones: [[40, 70, "var(--accent)", 1], [70, 105, "var(--ok)", 0], [105, 112, "var(--warn)", 1], [112, 130, "var(--bad)", 1]]});
-  const card = $("#gTmp").closest(".card"); card.dataset.info = tp; card.querySelector("h2").textContent = TEMP_LABEL[tp];
+  makeCluster(v.rpmMax, v.redline, v.rpmMax > 10000 ? 2000 : 1000);
+  const C = "color-mix(in srgb,var(--text) 45%,var(--panel2))", card = $("#scTmp");
+  setTmp = makeScale(card, tp === "0F" ? {min: -10, max: 80, unit: "°C", zones: [[-10, 50, "var(--ok)"], [50, 65, "var(--warn)"], [65, 80, "var(--bad)"]]}
+    : tp === "5C" ? {min: 40, max: 150, unit: "°C", zones: [[40, 70, C], [70, 120, "var(--ok)"], [120, 135, "var(--warn)"], [135, 150, "var(--bad)"]]}
+    : {min: 40, max: 130, unit: "°C", zones: [[40, 70, C], [70, 105, "var(--ok)"], [105, 112, "var(--warn)"], [112, 130, "var(--bad)"]]});
+  card.dataset.info = tp; card.querySelector(".k").textContent = TEMP_LABEL[tp];
 }
 buildGauges();
-
-const gBat = makeGauge($("#gBat"), {min:0,max:100,major:20,minor:10,unit:"% charge (estimated)",
-  zones:[[0,40,"var(--bad)",1],[40,70,"var(--warn)",1],[70,100,"var(--ok)",0]]});
+setBat = makeScale($("#scBat"), {min: 0, max: 100, unit: "%", zones: [[0, 40, "var(--bad)"], [40, 70, "var(--warn)"], [70, 100, "var(--ok)"]]});
+function renderTripStrip() {
+  const tr = window.TRIPS?.current, last = window.TRIPS?.index?.[0], chev = $("#tripStrip .ico").outerHTML;
+  const c = (v, k) => `<span><span class="v">${v}</span><span class="k">${k}</span></span>`;
+  $("#tripStrip").innerHTML = (tr ? c(tr.distKm.toFixed(1), "km this trip") + c(Math.round(tr.durS / 60), "min") + c(tr.fuelL > 0.05 ? (tr.distKm / tr.fuelL).toFixed(1) : "–", "km/L")
+    : last ? c(last.distKm.toFixed(1), "km last trip") + c(Math.round(last.durS / 60), "min") + c(last.kmpl ? last.kmpl.toFixed(1) : "–", "km/L")
+    : `<span class="wide k">Trips record automatically while you drive</span>`) + chev;
+}
+$("#tripStrip").onclick = () => document.querySelector('#tabs button[data-t="trips"]').click();
 
 // 12 V lead-acid state of charge from resting voltage. The car doesn't report battery %
 // over OBD, so this is the standard open-circuit-voltage estimate.
@@ -830,8 +653,8 @@ function drawChart() {
   const css = getComputedStyle(document.documentElement);
   x.strokeStyle = css.getPropertyValue("--line"); x.lineWidth = 1;
   for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(0, h * i / 4); x.lineTo(w, h * i / 4); x.stroke(); }
-  [["rpm",8000,"#ff5a36"],["speed",220,"#3fa7ff"],["coolant",130,"#2fd17a"],["load",100,"#ffb020"]].forEach(([k, max, col]) => {
-    x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); let st = false;
+  [["rpm",VEH().rpmMax,"--c-rpm"],["speed",VEH().speedMax,"--text"],["coolant",130,"--ok"],["load",100,"--c-load"]].forEach(([k, max, col]) => {
+    x.strokeStyle = css.getPropertyValue(col); x.lineWidth = 2; x.beginPath(); let st = false;
     H.forEach(p => { if (p.t < t0 || p[k] == null) return;
       const px = (p.t - t0) / 120 * w, py = h - 4 - (p[k] / max) * (h - 8);
       st ? x.lineTo(px, py) : (x.moveTo(px, py), st = true); });
@@ -937,7 +760,8 @@ const SEV = {high:["bad","Fix soon"],med:["warn","Attention"],low:["mute","Minor
 function renderDiag() {
   const d = S.dtc || {}, all = [...(d.stored||[]).map(c=>[c,"Stored"]),...(d.pending||[]).map(c=>[c,"Pending"]),...(d.permanent||[]).map(c=>[c,"Permanent"])];
   const mil = S.readiness?.mil;
-  $("#hdrMil").innerHTML = S.readiness ? (mil ? '<span class="dot bad"></span>Check engine ON' : '<span class="dot ok"></span>Check engine off') : "MIL –";
+  $("#hdrMil").dataset.on = mil ? 1 : 0; $("#milTxt").textContent = S.readiness ? (mil ? "Check engine" : "Check engine off") : "";
+  $("#hdrMil").style.display = S.readiness ? "" : "none";
   if (!d.updated) { $("#dtcHead").textContent = "Reading trouble codes…"; return; }
   const ok = all.length === 0;
   $("#dtcIcon").className = "icon " + (ok ? "ok" : "bad"); $("#dtcIcon").textContent = ok ? "✓" : "!";
@@ -1055,12 +879,12 @@ const runHooks = list => { for (const f of (list || [])) { try { f(); } catch (e
 function render() {
   const c = S.connected;
   $("#connDot").className = "dot " + (c ? "ok" : "bad");
-  $("#connTxt").textContent = c ? `Connected · ${S.car_off ? "ignition off" : S.port}` : "Disconnected";
-  $("#vehTitle").textContent = vehName() + " ▾";
-  $("#subtitle").textContent = [VEH().year, VEH().edition, c ? (S.info?.protocol || "") : "OBD-II"].filter(Boolean).join(" · ");
+  $("#connTxt").textContent = c ? `Connected to ${S.port}${S.car_off ? ", ignition off" : ""}` : "Disconnected";
+  $("#vehTitle").textContent = vehName();
+  $("#subtitle").textContent = [VEH().year, VEH().edition, c ? (S.info?.protocol || "") : "OBD-II"].filter(Boolean).map(x => ", " + x).join("");
   const direct = S.direct && !ENGINE.demo;
   $("#connectBtn").style.display = direct && !c ? "" : "none";
-  if (ENGINE.demo) { $("#connTxt").textContent = c ? "DEMO data (simulated car)" : "Starting demo…"; }
+  if (ENGINE.demo) { $("#connTxt").textContent = c ? "Demo, simulated car" : "Starting demo…"; }
   $("#discBanner").style.display = c ? "none" : "";
   const getApp = S.native ? "" : ` <a class="btn" href="${APK_URL}" style="text-decoration:none;display:inline-block">📲 Get the Android app</a>
        <span class="muted" style="font-size:12px">(works with adapters Chrome can't see)</span>`;
@@ -1075,13 +899,13 @@ function render() {
   // only touch the DOM when the text changes, so buttons aren't replaced under the user's finger
   if (bannerHtml !== lastBanner) { $("#discBanner").innerHTML = bannerHtml; lastBanner = bannerHtml; }
   const B = battery();
-  $("#hdrVolt").textContent = S.voltage != null ? S.voltage.toFixed(1) + " V" + (B.pct != null ? ` · ${B.pct}%` : "") : "–";
+  $("#hdrVolt").textContent = S.voltage != null ? S.voltage.toFixed(1) + " V" : "–";
   buildGauges(); checkVin();
-  gRpm(L("0C")); gSpd(L("0D")); gTmp(L(tempPid())); gBat(B.pct);
+  setCluster(L("0C"), L("0D")); setTmp(L(tempPid())); setBat(B.running ? null : B.pct, B.v == null ? null : B.running || B.pct == null ? B.v.toFixed(1) + " V" : `${B.pct}%, ${B.v.toFixed(1)} V`);   // charge can only be judged with the engine off renderTripStrip();
   renderLink();
   // Knight Rider scanner: 1.6 s sweep at rest, down to 0.35 s near the rev limit
   document.documentElement.style.setProperty("--scan", Math.max(0.35, 1.6 - (L("0C") || 0) / 5000).toFixed(2) + "s");
-  $("#batState").textContent = B.state; $("#batNote").textContent = B.note;
+  $("#batState").textContent = B.v == null ? "" : B.state.split(" · ")[0] + "."; $("#batNote").textContent = B.note;
   MINIS.forEach(m => { const el = document.querySelector(`.mini[data-p="${m[0]}"]`), v = L(m[0]);
     el.style.display = S.live?.[m[0]] || !c ? "" : "none";
     el.querySelector(".v span").textContent = fmt(v, m[2] === "%" || m[2] === "V" || m[2] === "g/s" ? 1 : 0);
@@ -1090,8 +914,7 @@ function render() {
   renderBattery(); renderM06(); renderIUPR(); renderOdo();
   runHooks(window.RENDER_HOOKS);
   const w = S.write_armed;
-  $("#modePill").className = "pill mode" + (w ? " write" : "");
-  $("#modePill").textContent = w ? `⚠ WRITE ARMED · ${S.write_remaining}s` : "🔒 READ-ONLY";
+  $("#modePill").classList.toggle("write", w); $("#modeTxt").textContent = w ? `Write armed ${S.write_remaining}s` : "Read-only";
   $("#armState").textContent = w ? `Armed. Auto-disarms in ${S.write_remaining}s.` : "Currently read-only.";
   $("#clearBtn").disabled = !w;
 }
@@ -1255,7 +1078,7 @@ const WF = [
   how:["Ignition ON (engine off) for 10 s, then start the engine","Let it idle 10 minutes with A/C, lights and fan OFF (throttle/idle relearn)","Windows: run each fully down, then fully up and keep holding the switch up 2–3 s","Sunroof (if fitted): with the roof closed, hold the close button ~10 s until it moves slightly, then follow the owner's manual reset","Check this dashboard: charging voltage should be 13.2–14.7 V and idle should settle back to its normal warm speed"]},
  {s:"guided", i:"🌀", n:"Throttle body / idle relearn", cmd:"No tool command, drive procedure",
   what:"Lets the engine computer re-learn the closed-throttle position and idle airflow after cleaning the throttle body.",
-  when:["After cleaning the throttle body (useful every ~30,000 km)","Idle too high or low, or hunting (see Diagnostics → health checks)"],
+  when:["After cleaning the throttle body (useful every ~30,000 km)","Idle too high or low, or hunting (see Health, live health checks)"],
   fx:["None. The ECU just stores new learned values"],
   req:["Engine cold to warm, all electrical loads off"],
   how:["Ignition ON 10 s without starting","Start and idle 10 min, A/C off, no throttle","Then drive normally for 10–15 min","Watch 'Engine RPM' (idle) and 'Long-term fuel trim' on this dashboard. Trim should stay within ±8 %"]},
@@ -1320,7 +1143,7 @@ const RISK_INFO = {
 };
 WF.forEach(f => { const r = RISK_INFO[f.n]; if (r) { f.risk = r[0]; f.warn = r[1]; } });
 const READ_FEATURES = [
- {i:"📈", n:"Live engine data (all supported sensors)", go:"data", what:"Continuously polls every parameter the engine ECU supports (39 on this car): RPM, speed, temperatures, load, throttle, airflow, fuel trims, O2 sensors, catalyst temperature, EGR, purge, voltages, run time.", how:["Dashboard tab for gauges, All live data tab for everything","Export history as CSV from the All live data tab"]},
+ {i:"📈", n:"Live engine data (all supported sensors)", go:"data", what:"Continuously polls every parameter the engine ECU supports (39 on this car): RPM, speed, temperatures, load, throttle, airflow, fuel trims, O2 sensors, catalyst temperature, EGR, purge, voltages, run time.", how:["Drive tab for the cluster, All live data tab for everything","Export history as CSV from the All live data tab"]},
  {i:"🎛", n:"Rev counter, speedometer, coolant & battery gauges", go:"dash", what:"Animated gauges with warning zones (red zone from your vehicle profile, coolant above 105 °C, battery under 70 %), plus a 2-minute trend chart."},
  {i:"🚨", n:"Trouble codes: stored, pending & permanent", go:"diag", what:"Reads Mode 03 (confirmed), 07 (pending: seen once, not yet confirmed) and 0A (permanent: only the ECU can clear these) every 20 s, with a description, severity, likely causes and repair steps for each code."},
  {i:"📸", n:"Freeze frame", go:"diag", what:"When a code is stored, shows the snapshot of engine conditions (RPM, speed, load, temperatures, fuel trims) at the moment the fault was detected."},
@@ -1370,7 +1193,7 @@ function renderBattery() {
     stat("Health (cranking test)", last?.score != null ? last.verdict : "Not tested", last?.score != null ? `score ${last.score}/100 · dip to ${last.crank_min} V` : "run the test below", vc) +
     stat("Charging system", runAvg != null ? runAvg.toFixed(2) + " V" : "–", runAvg == null ? "start engine to check" : runAvg >= 13.2 ? "charging normally" : runAvg >= 12.8 ? "smart alternator (light charge)" : "NOT charging", runAvg == null ? null : runAvg >= 12.8 ? "ok" : "bad") +
     stat("Last tested", last ? new Date(last.t * 1000).toLocaleDateString() : "never", last ? new Date(last.t * 1000).toLocaleTimeString() : "");
-  $("#batHealthMini").innerHTML = last?.score != null ? `Health: <b style="color:var(--${vc})">${last.verdict}</b> (${last.score}/100)` : `Health: <a href="#" id="goBat" style="color:var(--accent)">run cranking test</a>`;
+  $("#batHealthMini").innerHTML = last?.score != null ? `Cranking test: <b style="color:var(--${vc})">${last.verdict}</b> (${last.score}/100)` : `<a href="#" id="goBat">Test battery health</a>`;
   const gb = $("#goBat"); if (gb) gb.onclick = e => { e.preventDefault(); document.querySelector('#tabs button[data-t="diag"]').click(); };
   // live test
   const L2 = S.bat_live, busy = S.bat_busy || (L2 && ["queued","rest","crank","after"].includes(L2.phase));
@@ -1533,7 +1356,7 @@ function clearImpact() {
   else info.push(`Erases: <b>${codes.join(", ")}</b>`);
   if (codes.some(c => /^P03\d\d$/.test(c))) warns.push("A misfire code is present. If the check-engine light was FLASHING, don't clear. Fix the misfire first, because driving with it damages the catalytic converter.");
   if (codes.some(c => dtcInfo(c).sev === "high")) warns.push("At least one high-severity code. Make sure it's repaired, or note it down before clearing.");
-  if (S.freeze) warns.push(`The freeze-frame snapshot for ${S.freeze.dtc} will be lost. Take a screenshot of the Diagnostics tab first.`);
+  if (S.freeze) warns.push(`The freeze-frame snapshot for ${S.freeze.dtc} will be lost. Take a screenshot of the Health tab first.`);
   warns.push(`${ready} of ${mons.length} readiness monitors are currently ready and will ALL reset to "not ready". PUC/emissions test will fail until they complete again (1–3 drive cycles).`);
   if (L("31") != null) info.push(`"Distance since codes cleared" (${L("31")} km), warm-up counter (${L("30") ?? "–"}) and time counters reset to 0.`);
   if (perm.length) info.push(`Permanent codes ${perm.join(", ")} will NOT be erased. The ECU clears them itself after verifying the repair.`);
@@ -1643,13 +1466,13 @@ async function loadLog() { const t = await ENGINE.writelog(); $("#wlog").textCon
 // offline support when hosted over https (GitHub Pages)
 if ("serviceWorker" in navigator && location.protocol === "https:" && !OBD.isNativeApp()) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
-<script src="trips.js?v=23"></script>
-<script src="background.js?v=23"></script>
-<script src="driving.js?v=23"></script>
-<script src="hood.js?v=20"></script>
+<script src="trips.js?v=24"></script>
+<script src="background.js?v=24"></script>
+<script src="driving.js?v=24"></script>
+<script src="hood.js?v=24"></script>
 <script src="hidden.js?v=20"></script>
-<script src="extras.js?v=23"></script>
+<script src="extras.js?v=24"></script>
 <!-- realistic WebGL "Under the hood" view; if the CDN can't be reached it simply doesn't load and the CSS engine stays -->
-<script type="module" src="hood3d.js?v=23"></script>
+<script type="module" src="hood3d.js?v=24"></script>
 </body>
 </html>

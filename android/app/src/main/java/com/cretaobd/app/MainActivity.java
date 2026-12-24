@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
     private GeolocationPermissions.Callback geoCallback;
     private PageView web;
     private FrameLayout root;
-    private int barColor = 0xFF0B0F14;
+    private int barColor = 0xFF0A1F19;
     private volatile BluetoothSocket socket;
     private volatile OutputStream out;
 

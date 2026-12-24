@@ -649,7 +649,7 @@ def lan_ip():
 
 STATIC = {**{f: "text/javascript" for f in ("obd-engine.js", "obd-demo.js", "sw.js", "trips.js", "background.js", "driving.js",
                                           "hood.js", "hidden.js", "extras.js", "hood3d.js")},
-          "manifest.json": "application/manifest+json", "icon.svg": "image/svg+xml",
+          "ui.css": "text/css", "manifest.json": "application/manifest+json", "icon.svg": "image/svg+xml",
           "icon-192.png": "image/png", "icon-512.png": "image/png"}
 
 # ------------------------------------------------------------------ HTTP API
