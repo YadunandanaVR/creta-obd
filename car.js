@@ -3,12 +3,12 @@
  * a command to the car. */
 "use strict";
 window.RECORD_HOOKS = window.RECORD_HOOKS || [];
-window.CAR_SHOWN = false;       // true while the gauges are open on the car display
+window.CAR_SHOWN = !!window.AndroidBT?.carShown?.();   // true while the gauges are open on the car display
 window.__carShown = v => { window.CAR_SHOWN = v; if (v) window.__carWake?.(); };
 
 function carReadings() {
   const v = VEH(), rpm = L("0C"), spd = L("0D"), tp = tempPid(), temp = L(tp), tr = window.TRIPS?.current, B = battery();
-  const g = window.COACH?.state?.gear, run = rpm > 300, rate = run ? window.TRIPS?.fuelRate?.() : null;
+  const g = window.COACH?.state?.gear, run = rpm > 300, rate = run ? window.TRIPS?.fuelRate?.()?.lph : null;
   const hot = tp === "0F" ? 65 : tp === "5C" ? 135 : 112, d = S.dtc || {};
   const codes = (d.stored || []).length + (d.pending || []).length;
   let warn = "";

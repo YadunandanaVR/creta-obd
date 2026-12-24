@@ -45,6 +45,7 @@ android {
 }
 
 dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.9.24')   // one Kotlin version for all libraries
     implementation 'androidx.car.app:app:1.4.0'            // gauges on the car display (Android Auto)
     implementation 'androidx.car.app:app-projected:1.4.0'
     testImplementation 'androidx.car.app:app-testing:1.4.0'
