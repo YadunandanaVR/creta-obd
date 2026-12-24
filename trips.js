@@ -1,10 +1,12 @@
 /* Trip logbook: records every drive automatically while connected.
- * Start = engine running (RPM > 300); end = engine off for 30 s or connection lost for 2 min.
+ * Start = engine running (RPM > 300); end = engine off for 30 s or connection lost for 3 min.
+ * Readings that were missed (phone asleep, Bluetooth hiccup) are filled in, see bridgeGap().
  * Distance = integrated vehicle speed (plus GPS distance when location is allowed).
  * Fuel = fuel-rate PID if the car has it, else airflow (MAF), else a MAP/IAT/engine-size estimate.
  * Everything is stored on this device only (localStorage) unless the user turns on Google Sheets sync. */
 "use strict";
 window.RENDER_HOOKS = window.RENDER_HOOKS || [];
+window.RECORD_HOOKS = window.RECORD_HOOKS || [];  // run on every reading, also with the phone locked (nothing is drawn then)
 window.TRIP_HOOKS = window.TRIP_HOOKS || [];      // called with each finished trip (Sheets sync, laptop server)
 
 const tstore = {
@@ -51,7 +53,9 @@ function startTrip(t) {
   curTrip = {id: "t" + Math.round(t * 1000).toString(36), vehId: v.id, vehName: vehName(v), vin: v.vin || S.info?.vin || "",
     start: t, lastT: t, distKm: 0, fuelL: 0, fuelKnownS: 0, fuelSrc: {}, durS: 0, idleS: 0, movingS: 0, topSpeed: 0, maxRpm: 0, rpmInt: 0,
     maxTemp: null, tempPid: tempPid(), maxIat: null, minVolt: null, maxVolt: null, hardAccel: 0, hardBrake: 0, buckets: [0, 0, 0, 0, 0],
+    gapS: 0, gapKm: 0, ecuStart: S.live?.["31"]?.value ?? null, ecuEnd: null, spd: L("0D") || 0, rpm: L("0C") || 0,
     series: [], path: [], gpsKm: 0, startLoc: null, endLoc: null, codesAtStart: [...(S.dtc?.stored || [])], price: +v.fuelPrice || 100, currency: v.currency || "₹"};
+  prevSpeed = prevSpeedT = null; lastSeriesT = 0;
   tstore.set("current", curTrip);
   startGps();
   toast?.(`🚦 Trip started · ${esc(curTrip.vehName)}`, true, 2500);
@@ -60,6 +64,7 @@ function finishTrip(reason) {
   const tr = curTrip; curTrip = null; stopGps(); tstore.del("current");
   if (!tr || tr.durS < 45) return;                  // ignore engine blips
   tr.end = tr.lastT; tr.endReason = reason;
+  correctGaps(tr);
   tr.avgSpeed = tr.movingS > 0 ? tr.distKm / (tr.movingS / 3600) : 0;
   tr.avgRpm = tr.durS ? tr.rpmInt / tr.durS : 0;
   tr.fuelCoverage = tr.durS ? tr.fuelKnownS / tr.durS : 0;
@@ -84,14 +89,53 @@ const summaryOf = tr => ({id: tr.id, vehId: tr.vehId, vehName: tr.vehName, start
   kmpl: tr.kmpl, cost: tr.cost, currency: tr.currency, topSpeed: tr.topSpeed, maxTemp: tr.maxTemp, durS: tr.durS,
   from: tr.startLoc, to: tr.endLoc, newCodes: tr.newCodes, drive: tr.driving?.score ?? null});
 
-function sampleTrip() {
-  const t = S?.live?.["0C"]?.t;
-  if (!S?.connected || t == null) {
-    if (curTrip && nowS() - curTrip.lastT > 120) finishTrip("connection lost");
-    return;
+// ---- missed readings
+const LOST_S = 180, MAX_GAP_S = 3 * 3600;
+const tripLph = tr => tr.fuelKnownS > 60 ? tr.fuelL / tr.fuelKnownS * 3600 : null;
+function addTime(tr, dt, spd, rpm) {
+  tr.durS += dt; tr.distKm += spd * dt / 3600; tr.rpmInt += rpm * dt;
+  if (spd < 1) tr.idleS += dt; else tr.movingS += dt;
+  tr.topSpeed = Math.max(tr.topSpeed, Math.round(spd)); tr.maxRpm = Math.max(tr.maxRpm, rpm);
+  tr.buckets[spd < 1 ? 0 : spd < 40 ? 1 : spd < 80 ? 2 : spd < 120 ? 3 : 4] += dt;
+}
+/* The engine keeps its own list of recent readings (S.history), which is complete even when this code didn't get to run.
+ * Use those first. Stretches with no readings at all are estimated from the speed before and after, and counted in gapS/gapKm. */
+function bridgeGap(tr, from, to, spd, rpm) {
+  const pts = (S.history || []).filter(p => p.t > from + 0.5 && p.t < to - 0.5 && p.rpm != null).map(p => [p.t, p.speed || 0, p.rpm]);
+  let last = [from, tr.spd || 0, tr.rpm || 0];
+  for (const p of [...pts, [to, spd, rpm]]) {
+    const dt = p[0] - last[0], v = (p[1] + last[1]) / 2;
+    addTime(tr, dt, v, (p[2] + last[2]) / 2);
+    if (dt > 10) { tr.gapS = (tr.gapS || 0) + dt; tr.gapKm = (tr.gapKm || 0) + v * dt / 3600; }
+    last = p;
   }
-  if (t === lastSampleT) return;
-  const dt = lastSampleT ? Math.max(0, Math.min(t - lastSampleT, 10)) : 0;
+  const lph = tripLph(tr) ?? fuelRate()?.lph;
+  if (lph != null) { tr.fuelL += lph * (to - from) / 3600; tr.fuelKnownS += to - from; }
+}
+// The car counts kilometres itself (PID 31, whole km). When readings were missed, that settles how far it really went.
+function correctGaps(tr) {
+  if (!tr.gapS || tr.ecuStart == null || tr.ecuEnd == null || tr.ecuEnd <= tr.ecuStart) return;
+  const diff = tr.ecuEnd - tr.ecuStart - tr.distKm; if (Math.abs(diff) <= 1) return;
+  const add = Math.max(-tr.gapKm, Math.min(diff, tr.gapS * 160 / 3600)), per = tr.distKm > 1 ? tr.fuelL / tr.distKm : 0;
+  tr.distKm += add; tr.gapKm += add; tr.fuelL = Math.max(0, tr.fuelL + per * add); tr.gapFromCar = true;
+}
+
+let lastRun = 0, wokeAt = 0;
+function sampleTrip() {
+  const now = S?.now ?? nowS(), t = S?.live?.["0C"]?.t, fresh = S?.connected && t != null;
+  if (lastRun && now - lastRun > 30) wokeAt = now;       // we were asleep: give the adapter time to answer before ending the trip
+  lastRun = now;
+  if (curTrip && now - curTrip.lastT > LOST_S && !(fresh && t > curTrip.lastT) && now - wokeAt > 60)
+    return finishTrip(S?.connected ? "engine off" : "connection lost");
+  if (!fresh || t === lastSampleT) return;
+  const from = lastSampleT ?? curTrip?.lastT ?? t;       // after a reload, continue from the saved trip
+  if (curTrip && t - from > LOST_S) {
+    // Long gap. The car's engine run-time counter tells whether this is still the same drive.
+    const run = S.live["1F"];
+    if (run && run.t <= curTrip.lastT && now - wokeAt < 40) return;            // not re-read yet
+    if (t - from > MAX_GAP_S || (run && run.t > curTrip.lastT && run.value < t - from - 20)) { finishTrip("connection lost"); lastSampleT = t; return; }
+  }
+  const dt = Math.max(0, t - from);
   lastSampleT = t;
   const rpm = L("0C") || 0, spd = L("0D") || 0;
   if (rpm > 300 && spd === 0) { idleRpm.push(rpm); if (idleRpm.length > 90) idleRpm.shift(); }
@@ -99,18 +143,19 @@ function sampleTrip() {
   const tr = curTrip;
   if (rpm < 300) { tr.offSince ??= t; if (t - tr.offSince > 30) return finishTrip("engine off"); return; }
   tr.offSince = null; tr.lastT = t;
+  const ecu = S.live["31"]?.value; if (ecu != null) { tr.ecuStart ??= ecu; tr.ecuEnd = ecu; }
   if (!dt) return;
-  tr.durS += dt; tr.distKm += spd * dt / 3600; tr.rpmInt += rpm * dt;
-  if (spd === 0) tr.idleS += dt; else tr.movingS += dt;
-  tr.topSpeed = Math.max(tr.topSpeed, spd); tr.maxRpm = Math.max(tr.maxRpm, rpm);
-  tr.buckets[spd === 0 ? 0 : spd < 40 ? 1 : spd < 80 ? 2 : spd < 120 ? 3 : 4] += dt;
+  const gap = dt > 4;
+  if (gap) bridgeGap(tr, from, t, spd, rpm); else addTime(tr, dt, spd, rpm);
+  tr.spd = spd; tr.rpm = rpm; tr.topSpeed = Math.max(tr.topSpeed, spd); tr.maxRpm = Math.max(tr.maxRpm, rpm);
   const temp = L(tr.tempPid); if (temp != null) tr.maxTemp = tr.maxTemp == null ? temp : Math.max(tr.maxTemp, temp);
   const iat = L("0F"); if (iat != null) tr.maxIat = tr.maxIat == null ? iat : Math.max(tr.maxIat, iat);
   if (S.voltage) { tr.minVolt = tr.minVolt == null ? S.voltage : Math.min(tr.minVolt, S.voltage); tr.maxVolt = Math.max(tr.maxVolt || 0, S.voltage); }
   const f = fuelRate();
-  if (f) { tr.fuelL += f.lph * dt / 3600; tr.fuelKnownS += dt; tr.fuelSrc[f.src] = (tr.fuelSrc[f.src] || 0) + dt; }
+  if (f && !gap) { tr.fuelL += f.lph * dt / 3600; tr.fuelKnownS += dt; tr.fuelSrc[f.src] = (tr.fuelSrc[f.src] || 0) + dt; }
   // harsh driving: speed change over ≥1 s
-  if (prevSpeed != null && t - prevSpeedT >= 1) {
+  if (gap) { prevSpeed = spd; prevSpeedT = t; }
+  else if (prevSpeed != null && t - prevSpeedT >= 1) {
     const a = (spd - prevSpeed) / (t - prevSpeedT);          // km/h per second
     if (a > 11 && t - (tr.lastHarshA || 0) > 4) { tr.hardAccel++; tr.lastHarshA = t; }
     if (a < -13 && t - (tr.lastHarshB || 0) > 4) { tr.hardBrake++; tr.lastHarshB = t; }
@@ -126,11 +171,11 @@ function sampleTrip() {
 
 // --------------------------------------------------------------- GPS (optional)
 function startGps() {
-  if (VEH().gps === false || !navigator.geolocation || gpsWatch != null) return;
-  gpsWatch = navigator.geolocation.watchPosition(p => {
+  if (VEH().gps === false || gpsWatch != null) return;
+  const onFix = (lat, lon, acc, ms) => {
     const tr = curTrip; if (!tr) return;
-    const pt = [+p.coords.latitude.toFixed(5), +p.coords.longitude.toFixed(5), Math.round(p.timestamp / 1000)];
-    if (p.coords.accuracy > 80) return;              // ignore poor fixes
+    const pt = [+lat.toFixed(5), +lon.toFixed(5), Math.round(ms / 1000)];
+    if (acc > 80) return;                            // ignore poor fixes
     if (!tr.startLoc) tr.startLoc = pt.slice(0, 2);
     const last = tr.path[tr.path.length - 1];
     if (!last || haversine(last, pt) > 0.03 || pt[2] - last[2] > 30) {
@@ -138,9 +183,12 @@ function startGps() {
       tr.path.push(pt); if (tr.path.length > 800) tr.path = tr.path.filter((_, i) => i % 2 === 0);
     }
     tr.endLoc = pt.slice(0, 2);
-  }, err => { console.warn("GPS", err.message); }, {enableHighAccuracy: true, maximumAge: 5000, timeout: 20000});
+  };
+  if (window.AndroidBT?.startGps && !ENGINE?.demo) { window.__btGps = onFix; gpsWatch = "native"; window.AndroidBT.startGps(); return; }   // also works with the screen off
+  if (!navigator.geolocation) return;
+  gpsWatch = navigator.geolocation.watchPosition(p => onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.timestamp), err => { console.warn("GPS", err.message); }, {enableHighAccuracy: true, maximumAge: 5000, timeout: 20000});
 }
-function stopGps() { if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } }
+function stopGps() { if (gpsWatch === "native") window.AndroidBT.stopGps(); else if (gpsWatch != null) navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
 
 
 // --------------------------------------------------------------- UI
@@ -166,11 +214,12 @@ function tripStats(tr, live = false) {
   const st = (k, v, s = "") => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   const cov = tr.durS ? tr.fuelKnownS / tr.durS : 0;
   return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
-    ${st("Distance", `${tr.distKm.toFixed(1)} km`, tr.gpsKm > 0.1 ? `GPS ${tr.gpsKm.toFixed(1)} km` : "from speed sensor")}
+    ${st("Distance", `${tr.distKm.toFixed(1)} km`, tr.gapS > 15 ? `includes ~${Math.max(0, tr.gapKm).toFixed(1)} km filled in` : tr.gpsKm > 0.1 ? `GPS ${tr.gpsKm.toFixed(1)} km` : "from speed sensor")}
     ${st("Duration", hhmm(tr.durS), `idle ${hhmm(tr.idleS)}`)}
     ${st("Mileage", tr.fuelL > 0.02 ? `${(tr.distKm / tr.fuelL).toFixed(1)} km/L` : "–", tr.distKm > 0.2 && tr.fuelL > 0 ? `${(tr.fuelL / tr.distKm * 100).toFixed(1)} L/100 km` : "")}
     ${st("Fuel used", `${tr.fuelL.toFixed(2)} L`, cov < 0.5 ? "not measurable on this vehicle" : (live ? "estimated live" : "estimated"))}
     ${st("Trip cost", tr.fuelL ? money(tr.fuelL * tr.price) : "–", `at ${tr.currency}${tr.price}/L`)}
+    ${tr.gapS > 15 ? st("Missed readings", hhmm(tr.gapS), tr.gapFromCar ? "distance taken from the car's own counter" : "distance estimated from speed before and after") : ""}
     ${st("Avg speed", `${(tr.movingS ? tr.distKm / (tr.movingS / 3600) : 0).toFixed(0)} km/h`, "while moving")}
     ${st("Top speed", `${Math.round(tr.topSpeed)} km/h`)}
     ${st("Max RPM", Math.round(tr.maxRpm).toLocaleString(), `avg ${Math.round(tr.durS ? tr.rpmInt / tr.durS : 0)}`)}
@@ -214,7 +263,7 @@ function renderTrips(force = false) {
   const tr = curTrip;
   $("#tripLive").innerHTML = tr
     ? `<div class="row" style="margin-bottom:8px"><span class="tag ok">● Recording</span><span class="muted">since ${tdate(tr.start).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})} · ${esc(tr.vehName)} · fuel from ${esc(fuelRate()?.src || "n/a")}</span></div>${tripStats(tr, true)}`
-    : `<p class="muted" style="margin:0">${S?.connected ? "Waiting for the engine to start. A trip begins automatically when RPM rises." : "Connect to the adapter. Trips record automatically while you drive."}</p>`;
+    : `<p class="muted" style="margin:0">${S?.connected && S.car_off ? "The ignition is off. A trip begins automatically when the engine runs." : S?.connected ? "Waiting for the engine to start. A trip begins automatically when RPM rises." : "Connect to the adapter. Trips record automatically while you drive."}</p>`;
   const v = VEH(), mine = tripsFor(v.id), key = [force, mine.length, mine[0]?.id, v.id, v.fuelPrice].join("|");
   if (key === tripsListKey && !force) return; tripsListKey = key;
   const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
@@ -246,7 +295,9 @@ document.addEventListener("click", e => {
   v.calMark = nowS(); saveVehicles(); renderTrips(true);
   toast(`✅ Fuel calibration set to ${v.fuelCal}%. Mileage figures now match your pump readings.`, true, 7000);
 });
-window.RENDER_HOOKS.push(sampleTrip, () => { if ($("#trips")?.classList.contains("on")) renderTrips(); });
+window.RECORD_HOOKS.push(sampleTrip);
+for (const ev of ["pagehide", "visibilitychange"]) (ev === "pagehide" ? window : document).addEventListener(ev, () => { if (curTrip) tstore.set("current", curTrip); });
+window.RENDER_HOOKS.push(() => { if ($("#trips")?.classList.contains("on")) renderTrips(); });
 // resume or close a trip left open when the app was closed (runs last: everything above must be initialised)
 try { if (curTrip) { if (nowS() - curTrip.lastT > 600) finishTrip("app closed"); else startGps(); } } catch (e) { console.error("trip resume", e); }
 window.TRIPS = {get index() { return tripIndex; }, get: id => tstore.get("trip:" + id, null),
@@ -258,4 +309,4 @@ window.TRIPS = {get index() { return tripIndex; }, get: id => tstore.get("trip:"
       tstore.set("trip:" + tr.id, tr); tripIndex.push(summaryOf(tr)); added++;
     }
     tripIndex.sort((a, b) => b.start - a.start); tstore.set("index", tripIndex); renderTrips(true); return added;
-  }, get current() { return curTrip; }, idleRpm, fuelRate, totals, tripsFor};
+  }, get current() { return curTrip; }, finish: why => { if (curTrip) finishTrip(why); tripStartCount = -20; }, idleRpm, fuelRate, totals, tripsFor};

@@ -9,10 +9,18 @@ import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothSocket;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.Context;
 import android.graphics.Color;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -23,6 +31,7 @@ import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -45,6 +54,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -60,6 +71,108 @@ public class MainActivity extends Activity {
 
     private static final int REQ_LOCATION = 2;
     private static final int REQ_FILE = 3;
+    private static final int REQ_NOTIFY = 4;
+
+    // ---------------------------------------------------------------- recording with the phone locked
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private volatile boolean background;      // the dashboard asked to stay alive (RecorderService)
+    private boolean visible = true;
+
+    /**
+     * While recording, the page isn't told that the window went away. Otherwise the WebView slows its timers down
+     * and may freeze the page entirely. The dashboard learns about it through __appVisible and stops drawing.
+     */
+    private class PageView extends WebView {
+        private int real = View.VISIBLE;
+        PageView(Context c) { super(c); }
+        @Override
+        protected void onWindowVisibilityChanged(int v) {
+            real = v;
+            super.onWindowVisibilityChanged(background ? View.VISIBLE : v);
+        }
+        void sync() { super.onWindowVisibilityChanged(background ? View.VISIBLE : real); }
+    }
+
+    /** JavaScript timers aren't dependable with the screen off, so the app itself supplies the clock. */
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            if (!background) return;
+            if (!visible) js("window.__bgTick && window.__bgTick()");
+            main.postDelayed(this, 500);
+        }
+    };
+
+    private void setBackground(boolean on) {
+        if (background != on) {
+            background = on;
+            main.removeCallbacks(ticker);
+            if (on) main.post(ticker);
+            if (web != null) web.sync();
+        }
+        if (on) {
+            String err = RecorderService.start(this);
+            if (!err.isEmpty() && !RecorderService.running) log("Native: background recording refused (" + err + ")");
+        } else RecorderService.stop(this);
+    }
+
+    // Android shows one permission dialog at a time and silently drops a second request, so queue them.
+    private final ArrayDeque<Runnable> permQueue = new ArrayDeque<>();
+    private boolean permBusy;
+    private void askPermission(String[] p, int code) {
+        runOnUiThread(() -> { permQueue.add(() -> requestPermissions(p, code)); nextPermission(); });
+    }
+    private void nextPermission() {
+        if (permBusy || permQueue.isEmpty()) return;
+        permBusy = true;
+        permQueue.poll().run();
+    }
+
+    // Trip route: read by the app, because a web page gets no location once the screen is off.
+    private boolean wantGps;
+    private final LocationListener gps = new LocationListener() {
+        @Override public void onLocationChanged(Location l) {
+            js(String.format(Locale.US, "window.__btGps && window.__btGps(%.6f,%.6f,%.0f,%d)",
+                    l.getLatitude(), l.getLongitude(), l.hasAccuracy() ? l.getAccuracy() : 999f, l.getTime()));
+        }
+        @Override public void onProviderEnabled(String p) { }
+        @Override public void onProviderDisabled(String p) { }
+        @SuppressWarnings("deprecation") @Override public void onStatusChanged(String p, int s, Bundle b) { }
+    };
+    private boolean hasLocation() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+    private void beginGps() {
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm == null || !wantGps || !hasLocation()) return;
+        lm.removeUpdates(gps);
+        for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+            try {
+                if (!lm.getAllProviders().contains(p)) continue;
+                lm.requestLocationUpdates(p, 3000, 10, gps, Looper.getMainLooper());
+                return;
+            } catch (SecurityException | IllegalArgumentException e) { log("Native: " + p + " location refused"); }   // approximate only: try network
+        }
+    }
+    private void endGps() {
+        wantGps = false;
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm != null) lm.removeUpdates(gps);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        js("window.__appVisible && window.__appVisible(true)");
+    }
+    @Override
+    protected void onStop() {
+        visible = false;
+        js("window.__appVisible && window.__appVisible(false)");
+        super.onStop();
+    }
     private ValueCallback<Uri[]> fileCallback;
 
     @Override
@@ -72,12 +185,11 @@ public class MainActivity extends Activity {
     }
     private String geoOrigin;
     private GeolocationPermissions.Callback geoCallback;
-    private WebView web;
+    private PageView web;
     private FrameLayout root;
     private int barColor = 0xFF0B0F14;
     private volatile BluetoothSocket socket;
     private volatile OutputStream out;
-    private volatile boolean running;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -89,7 +201,9 @@ public class MainActivity extends Activity {
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
 
-        web = new WebView(this);
+        RecorderService.onStop = () -> { js("window.__bgStop && window.__bgStop()"); setBackground(false); };
+        web = new PageView(this);
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);   // keep the page's process with the screen off
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -97,6 +211,16 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
 
         web.setWebViewClient(new WebViewClient() {
+            // Android killed the page's process: reload instead of crashing. The page resumes the open trip.
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail d) {
+                closeSocket();
+                if (view == web) { root.removeView(view); web = null; }
+                view.destroy();
+                recreate();
+                return true;
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 return loader.shouldInterceptRequest(req.getUrl());
@@ -125,12 +249,11 @@ public class MainActivity extends Activity {
             // trip routes: the page asks for location -> ask Android for permission once, then answer the page
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                        || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                if (hasLocation()) {
                     callback.invoke(origin, true, false);
                 } else {
                     geoOrigin = origin; geoCallback = callback;
-                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+                    askPermission(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
                 }
             }
         });
@@ -161,7 +284,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+        if (web != null && web.canGoBack()) web.goBack();
+        else if (background) moveTaskToBack(true);     // leaving the screen must not end the recording
+        else super.onBackPressed();
     }
 
     /** Colour behind the status/navigation bars, matching the dashboard theme; picks dark or light bar icons. */
@@ -187,7 +312,7 @@ public class MainActivity extends Activity {
     }
 
     private void js(final String code) {
-        if (web != null) web.post(() -> web.evaluateJavascript(code, null));
+        main.post(() -> { if (web != null) web.evaluateJavascript(code, null); });
     }
 
     private void log(String msg) {
@@ -201,13 +326,17 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        permBusy = false;
+        main.post(this::nextPermission);
         boolean ok = false;
         for (int r : results) ok |= r == PackageManager.PERMISSION_GRANTED;
         if (code == REQ_LOCATION) {
             if (geoCallback != null) geoCallback.invoke(geoOrigin, ok, false);
             geoCallback = null;
+            if (ok) { beginGps(); if (background) RecorderService.start(this); }   // adds the location type to the service
             return;
         }
+        if (code == REQ_NOTIFY) return;       // recording works either way, only the notification is hidden
         js("window.__btPerm && window.__btPerm(" + ok + ")");
     }
 
@@ -221,7 +350,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String listPaired() {
             if (!hasPermission()) {
-                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 1));
+                askPermission(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 1);
                 return "{\"error\":\"PERMISSION\"}";
             }
             BluetoothAdapter a = adapter();
@@ -267,7 +396,56 @@ public class MainActivity extends Activity {
         public void disconnect() { closeSocket(); }
 
         @JavascriptInterface
-        public String version() { return "2"; }
+        public String version() { return "3"; }
+
+        /** Keep running with the screen off. Call while the app is on screen (Android refuses it from the background). */
+        @JavascriptInterface
+        public void startBackground() {
+            if (Build.VERSION.SDK_INT >= 33 && !background && !getPreferences(MODE_PRIVATE).getBoolean("askedNotify", false)
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("askedNotify", true).apply();
+                askPermission(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+            }
+            runOnUiThread(() -> setBackground(true));
+        }
+
+        @JavascriptInterface
+        public void stopBackground() { runOnUiThread(() -> setBackground(false)); }
+
+        /** Notification text. Must be called regularly: it also renews the wake lock. */
+        @JavascriptInterface
+        public void updateBackground(String text) { RecorderService.update(text); }
+
+        /** "running", "off" or "blocked" (service refused), then whether Android may still restrict the app. */
+        @JavascriptInterface
+        public String backgroundState() {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            boolean free = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+            return "{\"running\":" + RecorderService.running + ",\"wanted\":" + background + ",\"unrestricted\":" + free + "}";
+        }
+
+        /** Android's own yes/no dialog for "let this app always run in the background". Opened only by the user's tap. */
+        @JavascriptInterface
+        public void askUnrestricted() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) { }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void startGps() {
+            runOnUiThread(() -> {
+                wantGps = true;
+                if (hasLocation()) beginGps();
+                else if (visible) askPermission(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+            });
+        }
+
+        @JavascriptInterface
+        public void stopGps() { runOnUiThread(MainActivity.this::endGps); }
 
         /** Save text (CSV / JSON report) to the app cache and open Android's share sheet (Drive, Gmail, WhatsApp, Files…). */
         @JavascriptInterface
@@ -331,7 +509,7 @@ public class MainActivity extends Activity {
                 socket = s;
                 out = s.getOutputStream();
                 log("Native: connected using " + names[i]);
-                startReader(s.getInputStream());
+                startReader(s, s.getInputStream());
                 return;
             } catch (Exception e) {
                 last = e;
@@ -342,12 +520,11 @@ public class MainActivity extends Activity {
         throw last;
     }
 
-    private void startReader(final InputStream in) {
-        running = true;
+    private void startReader(final BluetoothSocket mine, final InputStream in) {
         new Thread(() -> {
             byte[] buf = new byte[1024];
             try {
-                while (running) {
+                while (socket == mine) {
                     int n = in.read(buf);
                     if (n < 0) break;
                     if (n > 0) {
@@ -356,7 +533,7 @@ public class MainActivity extends Activity {
                     }
                 }
             } catch (IOException ignored) { }
-            if (running) {
+            if (socket == mine) {        // an older reader ending late must not close the new connection
                 closeSocket();
                 js("window.__btClosed && window.__btClosed('Bluetooth link lost')");
             }
@@ -364,7 +541,6 @@ public class MainActivity extends Activity {
     }
 
     private void closeSocket() {
-        running = false;
         BluetoothSocket s = socket;
         socket = null;
         out = null;
@@ -374,7 +550,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         closeSocket();
-        if (web != null) web.destroy();
+        main.removeCallbacks(ticker);
+        endGps();
+        RecorderService.onStop = isChangingConfigurations() ? RecorderService.onStop : null;
+        if (!isChangingConfigurations()) RecorderService.stop(this);
+        background = false;
+        if (web != null) { WebView w = web; web = null; w.destroy(); }
         super.onDestroy();
     }
 }

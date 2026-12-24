@@ -189,5 +189,6 @@ document.addEventListener("click", e => {
   }
 });
 document.addEventListener("change", e => { if (e.target.id === "coachLive") { VEH().coachLive = e.target.checked; saveVehicles(); } });
-window.RENDER_HOOKS.push(sample, () => { if ($("#trips")?.classList.contains("on")) renderCoach(); });
+(window.RECORD_HOOKS = window.RECORD_HOOKS || []).push(sample);
+window.RENDER_HOOKS.push(() => { if ($("#trips")?.classList.contains("on")) renderCoach(); });
 window.COACH = {get state() { return st; }, EV, scoreOf, gradeOf, TX};

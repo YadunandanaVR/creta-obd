@@ -11,7 +11,18 @@
  */
 (function () {
 "use strict";
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Timers that still run when the page is off screen. Browsers slow setTimeout down (or stop it) for hidden pages, so
+// anything due is also run by runDue(): after every adapter reply, and twice a second by the Android app (__bgTick).
+const due = new Map(); let dueId = 0;
+function later(fn, ms) {
+  const id = ++dueId, go = () => { const d = due.get(id); if (!d) return; due.delete(id); clearTimeout(d.h); fn(); };
+  due.set(id, {at: performance.now() + ms, go, h: setTimeout(go, ms)});
+  return id;
+}
+function cancelLater(id) { const d = due.get(id); if (d) { clearTimeout(d.h); due.delete(id); } }
+function runDue() { const t = performance.now(); for (const d of [...due.values()]) if (d.at <= t) { try { d.go(); } catch (e) { console.error(e); } } }
+window.__bgTick = runDue;
+const sleep = ms => new Promise(r => later(r, ms));
 const now = () => Date.now() / 1000;
 
 // ------------------------------------------------------------------ decoders
@@ -228,6 +239,7 @@ class DirectEngine {
     this.rtt = []; this.lastRx = 0; this.linkEma = null;
     this.protocol = "0"; this.isCan = true;
     this.jobs = [];
+    this.carOff = false; this.retryMs = 5000;   // carOff: adapter answers, the car doesn't (ignition off)
   }
 
   // ---------------------------------------------------------------- manufacturer-data explorer (read-only)
@@ -242,11 +254,12 @@ class DirectEngine {
     await this.send("ATCRA" + rx, 1, false, true).catch(() => {});   // some clones lack ATCRA: physical requests only get one reply anyway
     const lines = await this.send(req, timeout, false, true);
     const pos = h2(parseInt(req.slice(0, 2), 16) + 0x40) + req.slice(2);
+    let neg = null;   // 0x78 = "wait": the real answer follows it, so keep looking
     for (const m of DirectEngine.hexjoin(lines)) {
       if (m.startsWith(pos)) return {bytes: hexToBytes(m.slice(pos.length)), raw: m};
-      if (m.startsWith("7F" + req.slice(0, 2))) return {neg: m.slice(4, 6), raw: m};
+      if (m.startsWith("7F" + req.slice(0, 2)) && (!neg || neg.neg === "78")) neg = {neg: m.slice(4, 6), raw: m};
     }
-    return null;
+    return neg;
   }
   async _restoreHeaders() {
     for (const c of ["ATCRA", "ATSH7DF", "ATAR", "ATST32"]) await this.send(c, 1, false, true).catch(() => {});
@@ -351,6 +364,7 @@ class DirectEngine {
   }
 
   async _open() {
+    await this.closing;                     // a close still in progress would shut the new link
     this.log_("Opening Bluetooth link…");
     await this.port.open({baudRate: 38400});
     this.log_("Link open");
@@ -377,17 +391,18 @@ class DirectEngine {
     try { this.writer?.releaseLock(); } catch (e) {}
     try { await this.port?.close(); } catch (e) {}
   }
-  _drop(why) { this.connected = false; this.error = why; this._close(); }
+  _drop(why) { this.connected = false; this.error = why; this.closing = this._close(); this.waiter?.(); }
 
   async _io(cmd, timeout) {
     this.rx = "";
     const t0 = performance.now();
     await this.writer.write(new TextEncoder().encode(cmd + "\r"));
     await new Promise(res => {
-      const t = setTimeout(() => { this.waiter = null; res(); }, timeout * 1000);
-      this.waiter = () => { clearTimeout(t); this.waiter = null; res(); };
+      const t = later(() => { this.waiter = null; res(); }, timeout * 1000);
+      this.waiter = () => { cancelLater(t); this.waiter = null; res(); };
       if (this.rx.includes(">")) this.waiter();
     });
+    runDue();
     // link-quality sample: round-trip time and whether the adapter answered at all
     const answered = this.rx.includes(">");
     if (answered) this.lastRx = Date.now();
@@ -434,7 +449,7 @@ class DirectEngine {
     this.log_(`Car reply to 0100: ${r.join(" | ") || "(nothing)"}`);
     if (!r.some(l => l.replace(/\s/g, "").startsWith("4100")))
       throw new Error("Car not responding (" + r.join(" ") + "). Is the ignition ON?");
-    this.connected = true; this.error = "";
+    this.connected = true; this.error = ""; this.carOff = false;
     this.info.adapter = (await this.send("ATI")).join(" ");
     this.info.protocol = (await this.send("ATDP")).join(" ").replace("AUTO,", "").trim();
     // protocol number: 6–C are CAN (ISO 15765); 1–5 are J1850 / ISO 9141 / KWP2000 K-line, which format replies differently
@@ -524,7 +539,7 @@ class DirectEngine {
     if (typeof v === "number" && !Number.isInteger(v)) v = +v.toFixed(unit === "V" || unit === "λ" ? 3 : 1);
     return {pid: h2(pid), name, unit, group, value: v, t: now()};
   }
-  async pollPid(pid) { const d = await this.queryPid(pid); if (d && PIDS[pid]) this.live[pid] = this.fmt(pid, d); }
+  async pollPid(pid) { const d = await this.queryPid(pid); if (d) this.answered++; if (d && PIDS[pid]) this.live[pid] = this.fmt(pid, d); }
 
   async readMode06() {
     if (!this.isCan) {   // pre-CAN Mode 06 uses a different, maker-defined layout
@@ -602,7 +617,8 @@ class DirectEngine {
   async clearCodes() {
     if (!this.writeArmed()) throw new WriteBlocked("Write mode is not armed");
     const rpm = await this.queryPid(0x0C);
-    if (rpm && u16(rpm) / 4 > 50) throw new WriteBlocked("Engine is running. Switch the engine OFF (ignition ON) before clearing codes.");
+    if (!rpm || rpm.length < 2) throw new WriteBlocked("Couldn't confirm that the engine is off (no RPM reading), so nothing was sent. Turn the ignition ON and try again.");
+    if (u16(rpm) / 4 > 50) throw new WriteBlocked("Engine is running. Switch the engine OFF (ignition ON) before clearing codes.");
     const before = {stored: this.dtc.stored, pending: this.dtc.pending, permanent: this.dtc.permanent};
     let lines;
     try { lines = await this.send("04", 8, true); } finally { this.writeUntil = 0; }
@@ -621,7 +637,7 @@ class DirectEngine {
 
   async run() {
     this.running = true;
-    let slowIdx = 0, lastDiag = 0, lastV = 0;
+    let slowIdx = 0, lastDiag = 0, lastV = 0, silent = 0;
     while (this.running) {
       if (!this.port) { await sleep(500); continue; }
       if (!this.connected) {
@@ -633,7 +649,7 @@ class DirectEngine {
           this.log_(`Connect failed: ${e.name || "Error"}: ${msg}`);
           this.error = /Failed to open|NetworkError|in use|already open/i.test(msg)
             ? `Couldn't open the Bluetooth link (${msg}). Make sure the adapter is plugged in, the ignition is ON, and no other app or device is connected to it.` : msg;
-          await this._close(); await sleep(5000); continue;
+          await this._close(); await sleep(this.retryMs); continue;
         }
       }
       try {
@@ -642,6 +658,17 @@ class DirectEngine {
         // exclusive jobs (e.g. the Hidden-data explorer) run between polling rounds so nothing interleaves with them.
         // One job per round: live data keeps updating even while a scan or watch is busy.
         if (this.jobs.length) { const j = this.jobs.shift(); try { j.res(await j.fn()); } catch (e) { j.rej(e); } }
+        const volts = async () => {
+          if (Date.now() - lastV <= 3000) return;
+          this.voltage = await this.volts(); lastV = Date.now();
+          if (this.voltage) { this.vhist.push([Math.round(now()), this.voltage, (this.live[0x0C]?.value || 0) > 300 ? 1 : 0]); if (this.vhist.length > 1200) this.vhist = this.vhist.slice(-1200); }
+        };
+        this.answered = 0;
+        if (this.carOff) {                 // ignition off: just check now and then whether the car is back
+          await this.pollPid(0x0C); await volts();
+          if (!this.answered) { await sleep(2000); continue; }
+          this.carOff = false; silent = 0; lastDiag = 0; this.log_("Car is answering again");
+        }
         const fast = [...FAST, this.supported.has(0x67) ? 0x67 : 0x05].filter(p => this.supported.has(p));
         const slow = [...this.supported].sort((a, b) => a - b).filter(p => PIDS[p] && !fast.includes(p));
         // RPM + speed are re-read after every two other PIDs (≈2–3× per second) so gear shifts and clutch use can be analysed
@@ -649,10 +676,11 @@ class DirectEngine {
         if (this.supported.has(0x49) && !rest.includes(0x49)) rest.push(0x49);          // accelerator pedal: throttle smoothness
         for (let i = 0; i < rest.length; i++) { if (i % 2 === 0) for (const p of prio) await this.pollPid(p); await this.pollPid(rest[i]); }
         for (let i = 0; i < 2 && slow.length; i++) await this.pollPid(slow[slowIdx++ % slow.length]);
-        if (Date.now() - lastV > 3000) {
-          this.voltage = await this.volts(); lastV = Date.now();
-          if (this.voltage) { this.vhist.push([Math.round(now()), this.voltage, (this.live[0x0C]?.value || 0) > 300 ? 1 : 0]); if (this.vhist.length > 1200) this.vhist = this.vhist.slice(-1200); }
-        }
+        await volts();
+        // Three empty rounds: the car stopped answering. Clear the readings, or the gauges would keep showing the last RPM.
+        silent = this.answered ? 0 : silent + 1;
+        if (silent >= 3 && this.opened) { this.carOff = true; this.live = {}; this.log_("Car stopped answering (ignition off?)"); continue; }
+        if (silent) continue;
         if (Date.now() - lastDiag > 20000) { await this.refreshDiag(); lastDiag = Date.now(); }
         this.record();
       } catch (e) {
@@ -666,7 +694,7 @@ class DirectEngine {
   // same shape as server.py /api/state
   async state() {
     const live = {}; for (const [k, v] of Object.entries(this.live)) live[h2(+k)] = v;
-    return {connected: this.connected, error: this.error, port: isNativeApp() ? (this.port?.name || "Bluetooth") : "Bluetooth", info: this.info,
+    return {connected: this.connected, car_off: this.carOff, error: this.error, port: isNativeApp() ? (this.port?.name || "Bluetooth") : "Bluetooth", info: this.info,
       native: isNativeApp(), voltage: this.voltage, live,
       dtc: this.dtc, readiness: this.readiness, freeze: this.freeze, write_armed: this.writeArmed(),
       write_remaining: Math.max(0, Math.round(this.writeUntil - now())), history: this.history.slice(-240), now: now(),
@@ -702,5 +730,5 @@ class DirectEngine {
   async writelog() { return store.get("writeLog", ""); }
 }
 
-window.OBD = {ServerEngine, DirectEngine, NativePort, isNativeApp, guard, WriteBlocked, socFromV, SPP};
+window.OBD = {ServerEngine, DirectEngine, NativePort, isNativeApp, guard, WriteBlocked, socFromV, SPP, later};
 })();

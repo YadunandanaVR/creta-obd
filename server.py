@@ -613,7 +613,9 @@ class ELM:
         if not self.write_armed():
             raise WriteBlocked("Write mode is not armed")
         rpm = self.query_pid(0x0C)
-        if rpm and u16(rpm) / 4 > 50:
+        if not rpm or len(rpm) < 2:
+            raise WriteBlocked("Couldn't confirm that the engine is off (no RPM reading), so nothing was sent. Turn the ignition ON and try again.")
+        if u16(rpm) / 4 > 50:
             raise WriteBlocked("Engine is running. Switch the engine OFF (ignition ON) before clearing codes.")
         before = {k: self.dtc.get(k) for k in ("stored", "pending", "permanent")}
         try:
@@ -645,7 +647,8 @@ def lan_ip():
     finally:
         s.close()
 
-STATIC = {"obd-engine.js": "text/javascript", "obd-demo.js": "text/javascript", "sw.js": "text/javascript",
+STATIC = {**{f: "text/javascript" for f in ("obd-engine.js", "obd-demo.js", "sw.js", "trips.js", "background.js", "driving.js",
+                                          "hood.js", "hidden.js", "extras.js", "hood3d.js")},
           "manifest.json": "application/manifest+json", "icon.svg": "image/svg+xml",
           "icon-192.png": "image/png", "icon-512.png": "image/png"}
 

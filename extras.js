@@ -183,14 +183,12 @@ function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setM
 async function sheetsPost(payload) {
   const cfg = sstore.get("cfg", {}); if (!cfg.url) throw new Error("Add your Apps Script web-app URL first");
   const body = JSON.stringify({...payload, secret: cfg.secret || ""});
-  try {
-    const r = await fetch(cfg.url, {method: "POST", body});          // text/plain: no CORS preflight
-    const j = await r.json(); if (!j.ok) throw new Error(j.error || "rejected"); return j;
-  } catch (e) {
-    if (/wrong secret|rejected/.test(e.message)) throw e;
-    await fetch(cfg.url, {method: "POST", body, mode: "no-cors"});    // fallback: delivered, reply unreadable
-    return {ok: true, added: "?"};
-  }
+  // Only a readable "ok" from the script counts as uploaded. Sending a trip twice is safe: the script skips known ids.
+  let j;
+  try { j = await (await fetch(cfg.url, {method: "POST", body})).json(); }      // text/plain: no CORS preflight
+  catch (e) { throw new Error("no valid reply from the script (check the URL and that access is set to \"Anyone\")"); }
+  if (!j.ok) throw new Error(j.error || "rejected");
+  return j;
 }
 // Trips always live on this device first; Sheets is a backup. Anything not yet uploaded stays queued
 // and goes up automatically: after each trip, when the app opens, and when the internet comes back.
@@ -276,7 +274,8 @@ window.TRIP_HOOKS.push(tr => { if (autoSyncOn()) syncNow(false); });
 // laptop: keep finished trips on the server too (the MCP server reads them from there)
 window.TRIP_HOOKS.push(tr => { if (ENGINE?.kind === "server") ENGINE.post("/api/trips", tr).catch(() => {}); });
 
-window.RENDER_HOOKS.push(checkAlerts, perfTick, () => {
+(window.RECORD_HOOKS = window.RECORD_HOOKS || []).push(checkAlerts, perfTick);
+window.RENDER_HOOKS.push(() => {
   if ($("#trips")?.classList.contains("on")) { renderAlerts(); renderPerf(); }
   if ($("#export")?.classList.contains("on")) renderSync();
 });

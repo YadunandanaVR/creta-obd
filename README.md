@@ -71,7 +71,7 @@ The Android app connects the way native OBD apps do, so it also works with cheap
    > It's normal for the adapter to show as *paired* but never *connected* in Android settings. It only connects while an app uses it.
 4. Plug the adapter into the car and switch the **ignition ON**. The engine can be off.
 5. Open **OBD Dashboard** → tap **🔗 Connect** → allow **Nearby devices** → pick **OBDII**.
-6. Next time it reconnects by itself. The screen stays on while the app is open.
+6. Next time it reconnects by itself. The screen stays on while the app is open. You can also lock the phone: see [Recording with the phone locked](#recording-with-the-phone-locked).
 
 The adapter talks to **one app at a time**. Close other OBD apps (Car Scanner, Torque…) first, using **Force stop** if needed.
 
@@ -114,11 +114,23 @@ Open **http://127.0.0.1:8765**. Find your COM port in *Device Manager → Ports 
 
 ## Trips, mileage & cost
 
-- A trip **starts automatically** when the engine runs and **ends** 30 s after it stops (or 2 min after losing the connection).
+- A trip **starts automatically** when the engine runs and **ends** 30 s after it stops (or 3 min after losing the connection).
+- **Missed readings are filled in**, for example after a Bluetooth dropout. The app uses the readings it still has, then the speed before and after, then the car's own kilometre counter. The trip shows how much was filled in.
 - **Fuel** comes from the fuel-rate sensor if your vehicle has one; otherwise from the airflow sensor (MAF), with fuel cut-off while coasting detected; otherwise it's estimated from manifold pressure and engine size. Diesels need a fuel-rate sensor.
 - **Calibrate mileage to your pump:** in Trips, tap **⛽ Calibrate with a fill-up** at a full tank, drive, and at the next full tank tap it again and enter the litres the pump showed.
 - **Cost** uses the fuel price in your vehicle profile (tap *change* in Trips).
 - **GPS route:** allow location the first time. Each trip has *Start / End on map* links that open Google Maps. You can turn GPS off per vehicle.
+
+### Recording with the phone locked
+
+**Android app:** open the app once and let it connect. Then lock the phone or use another app.
+
+- A notification shows the distance and time while it records. Tap **Stop** in it to end the trip and disconnect from background use.
+- Tap **Allow background use** once in the Trips tab. Some phones close apps to save battery, even while they are recording.
+- Recording in the background ends after the engine has been off for 30 minutes. Open the app again before the next drive.
+- Swiping the app away from the recent-apps list ends the recording. The trip so far is kept.
+
+**Website in Chrome:** Chrome pauses pages when the phone is locked, so keep the screen on. The page stops the screen from turning off by itself while connected.
 
 ## Driving coach
 
@@ -199,6 +211,7 @@ Try asking: *"Any fault codes?"*, *"How's my battery?"*, *"Summarise my last 5 t
 | Chrome's list doesn't show OBDII | Use the **Android app**. Some clones are invisible to Chrome. |
 | Connect does nothing / fails | Force-stop other OBD apps, ignition ON, then **Connection log → Copy log** to see where it stops. |
 | "Car not responding" | Ignition ON, adapter fully seated. Try a specific protocol in the vehicle profile. |
+| Trip stops when the phone is locked | Use the Android app, open it before driving, and tap **Allow background use** in the Trips tab. If it still stops, set the app's battery use to *Unrestricted* in Android's settings. |
 | Mileage looks off | Do a **fill-up calibration** (Trips). |
 | 3D view looks plain / slow | It needs internet once to fetch the 3D library. Tap ✨ to switch to *Balanced* on slower phones. |
 | Battery drains when parked | Cheap adapters draw power. Unplug when the car is parked for days. |
@@ -230,7 +243,8 @@ index.html        Dashboard UI (tabs, gauges, diagnostics, vehicles, themes, wri
 obd-engine.js     OBD engine: ELM327 protocol, PID decoding, DTCs, Mode 06/09, battery test,
                   read-only guard, Web Serial + Android-bridge transports, link quality, UDS reads
 obd-demo.js       Simulated ELM327 + ECUs for ?demo= modes and testing
-trips.js          Trip logbook, fuel model, GPS, fill-up calibration
+trips.js          Trip logbook, fuel model, GPS, missed-reading repair, fill-up calibration
+background.js     Recording with the phone locked (Android service control, screen wake lock on the web)
 driving.js        Driving coach (gear learning, clutch/shift/brake analysis, scores)
 hood.js           Systems panel, cylinder health, CSS-3D fallback engine, gauge tilt
 hood3d.js         WebGL 3D view (Three.js r160 via CDN import map)
@@ -239,7 +253,7 @@ extras.js         Alerts, timers, report, CSV/JSON export, restore, Google Sheet
 sw.js, manifest.json, icon*.png   Installable web app / offline cache
 server.py         Laptop server (pyserial, COM port) + REST API used by the page and MCP
 mcp_server/       Read-only MCP server for Claude
-android/          Android app (WebView + native Bluetooth/print/share bridge, Java)
+android/          Android app (WebView + native Bluetooth/GPS/print/share bridge, RecorderService, Java)
 .github/workflows/android.yml   Builds and publishes the APK on every push
 ```
 Run locally without a car: `python -m http.server 8766` in this folder, then open `http://localhost:8766/?demo=1`.

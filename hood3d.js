@@ -691,7 +691,7 @@ new ResizeObserver(resize).observe(host);
 
 function frame() {
   requestAnimationFrame(frame);
-  const visible = document.querySelector("#hood")?.classList.contains("on") && !document.hidden;
+  const visible = document.querySelector("#hood")?.classList.contains("on") && !document.hidden && !window.APP_BG;
   if (!visible) { clock.getDelta(); return; }
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!built) { rebuildIfNeeded(); resize(); syncBar(); }

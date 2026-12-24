@@ -359,6 +359,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <!-- TRIPS -->
   <section id="trips">
     <div class="card"><h2>Current trip</h2><div id="tripLive"></div></div>
+    <div class="card"><h2>Recording with the phone locked</h2><div id="bgBox"></div></div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:14px" id="tripSummary"></div>
     <div class="card" style="margin-top:14px"><h2>🎓 Driving coach</h2><div id="coachBox"></div></div>
     <div class="card" style="margin-top:14px"><h2>Past trips</h2>
@@ -469,7 +470,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div id="tip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- ?v= busts browser caches when the app is updated -->
-<script src="obd-engine.js?v=20"></script>
+<script src="obd-engine.js?v=23"></script>
 <script src="obd-demo.js?v=20"></script>
 <dialog id="infoDlg"><form method="dialog">
   <div id="infoBody"></div>
@@ -1050,10 +1051,11 @@ function renderVehicle() {
 }
 
 // ------------------------------------------------------------------ main render
+const runHooks = list => { for (const f of (list || [])) { try { f(); } catch (e) { console.error(e); } } };
 function render() {
   const c = S.connected;
   $("#connDot").className = "dot " + (c ? "ok" : "bad");
-  $("#connTxt").textContent = c ? `Connected · ${S.port}` : "Disconnected";
+  $("#connTxt").textContent = c ? `Connected · ${S.car_off ? "ignition off" : S.port}` : "Disconnected";
   $("#vehTitle").textContent = vehName() + " ▾";
   $("#subtitle").textContent = [VEH().year, VEH().edition, c ? (S.info?.protocol || "") : "OBD-II"].filter(Boolean).join(" · ");
   const direct = S.direct && !ENGINE.demo;
@@ -1086,7 +1088,7 @@ function render() {
     const b = el.querySelector(".bar i"); if (b && v != null) b.style.width = Math.max(0, Math.min(100, (v - m[3]) / (m[4] - m[3]) * 100)) + "%"; });
   drawChart(); renderDiag(); healthChecks(); renderData(); renderVehicle(); renderSymptoms();
   renderBattery(); renderM06(); renderIUPR(); renderOdo();
-  for (const f of (window.RENDER_HOOKS || [])) { try { f(); } catch (e) { console.error(e); } }
+  runHooks(window.RENDER_HOOKS);
   const w = S.write_armed;
   $("#modePill").className = "pill mode" + (w ? " write" : "");
   $("#modePill").textContent = w ? `⚠ WRITE ARMED · ${S.write_remaining}s` : "🔒 READ-ONLY";
@@ -1119,9 +1121,15 @@ function renderLink() {
 
 let lastBanner = null;
 async function tick() {
-  try { S = await ENGINE.state(); render(); }
+  try {
+    S = await ENGINE.state();
+    const drawn = !window.APP_BG && !document.hidden;
+    if (!drawn) checkVin();
+    runHooks(window.RECORD_HOOKS);           // trips, driving coach, alerts: also with the phone locked
+    if (drawn) render();
+  }
   catch (e) { $("#connTxt").textContent = ENGINE?.kind === "server" ? "Laptop server offline" : "Error"; $("#connDot").className = "dot bad"; }
-  setTimeout(tick, 400);
+  OBD.later(tick, 400);
 }
 (async () => {
   ENGINE = await pickEngine();
@@ -1174,7 +1182,7 @@ $("#helpBtn").onclick = () => warnBox("Using this app on your phone", `
     <li>Open this page in <b>Chrome</b>, tap <b>Connect</b>, and pick <b>OBDII</b> in the list. Next time it reconnects by itself.</li>
     <li><b>Install it:</b> Chrome menu ⋮ → <b>Add to Home screen / Install app</b>. It then opens full-screen like an app and works offline.</li>
   </ol>
-  <p class="muted" style="margin-top:10px">The adapter talks to one device at a time. Disconnect the laptop (or other OBD apps) first. Keep Chrome on screen while reading, because Android may pause Bluetooth for background tabs.</p>
+  <p class="muted" style="margin-top:10px">The adapter talks to one device at a time. Disconnect the laptop (or other OBD apps) first. Keep Chrome on screen while reading: Android pauses web pages when the phone is locked. The Android app keeps recording trips with the phone locked.</p>
   <p class="muted"><b>Paired but not "Connected" in Android's Bluetooth list?</b> That's normal for OBD adapters. They only connect when an app opens them.</p>
   <p class="muted">Your battery tests, odometer calibration and write log are stored on this phone only.</p>` + (ENGINE?.kind === "direct" ? diagHtml() : ""));
 
@@ -1635,12 +1643,13 @@ async function loadLog() { const t = await ENGINE.writelog(); $("#wlog").textCon
 // offline support when hosted over https (GitHub Pages)
 if ("serviceWorker" in navigator && location.protocol === "https:" && !OBD.isNativeApp()) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
-<script src="trips.js?v=20"></script>
-<script src="driving.js?v=20"></script>
+<script src="trips.js?v=23"></script>
+<script src="background.js?v=23"></script>
+<script src="driving.js?v=23"></script>
 <script src="hood.js?v=20"></script>
 <script src="hidden.js?v=20"></script>
-<script src="extras.js?v=20"></script>
+<script src="extras.js?v=23"></script>
 <!-- realistic WebGL "Under the hood" view; if the CDN can't be reached it simply doesn't load and the CSS engine stays -->
-<script type="module" src="hood3d.js?v=22"></script>
+<script type="module" src="hood3d.js?v=23"></script>
 </body>
 </html>
