@@ -45,12 +45,23 @@ jobs:
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
+
+      # The tests draw the car screen in its main states, to check the design without a car
+      - name: Car screen pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: car-screens
+          path: |
+            android/app/build/car-screens
+            android/app/build/reports/tests
 
       - name: Name the APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk creta-obd.apk
 
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-${{ github.run_number }}

@@ -78,6 +78,22 @@ public class MainActivity extends Activity {
     private volatile boolean background;      // the dashboard asked to stay alive (RecorderService)
     private boolean visible = true;
 
+    // ---------------------------------------------------------------- gauges on the car display (CarDashService)
+    private static MainActivity current;      // main thread only
+    private static boolean carShown;
+    static boolean alive() { return current != null; }
+    /** The car screen opened or closed. While it's open the page must keep reading, even with the phone locked. */
+    static void setCarShown(boolean on) {
+        carShown = on;
+        if (current != null) { current.keepAwake(); current.js("window.__carShown && window.__carShown(" + on + ")"); }
+    }
+    private boolean awake() { return background || carShown; }
+    private void keepAwake() {
+        main.removeCallbacks(ticker);
+        if (awake()) main.post(ticker);
+        if (web != null) web.sync();
+    }
+
     /**
      * While recording, the page isn't told that the window went away. Otherwise the WebView slows its timers down
      * and may freeze the page entirely. The dashboard learns about it through __appVisible and stops drawing.
@@ -88,16 +104,16 @@ public class MainActivity extends Activity {
         @Override
         protected void onWindowVisibilityChanged(int v) {
             real = v;
-            super.onWindowVisibilityChanged(background ? View.VISIBLE : v);
+            super.onWindowVisibilityChanged(awake() ? View.VISIBLE : v);
         }
-        void sync() { super.onWindowVisibilityChanged(background ? View.VISIBLE : real); }
+        void sync() { super.onWindowVisibilityChanged(awake() ? View.VISIBLE : real); }
     }
 
     /** JavaScript timers aren't dependable with the screen off, so the app itself supplies the clock. */
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
-            if (!background) return;
+            if (!awake()) return;
             if (!visible) js("window.__bgTick && window.__bgTick()");
             main.postDelayed(this, 500);
         }
@@ -106,9 +122,7 @@ public class MainActivity extends Activity {
     private void setBackground(boolean on) {
         if (background != on) {
             background = on;
-            main.removeCallbacks(ticker);
-            if (on) main.post(ticker);
-            if (web != null) web.sync();
+            keepAwake();
         }
         if (on) {
             String err = RecorderService.start(this);
@@ -195,6 +209,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        current = this;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
@@ -285,7 +300,7 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (web != null && web.canGoBack()) web.goBack();
-        else if (background) moveTaskToBack(true);     // leaving the screen must not end the recording
+        else if (awake()) moveTaskToBack(true);     // leaving the screen must not end the recording
         else super.onBackPressed();
     }
 
@@ -396,7 +411,16 @@ public class MainActivity extends Activity {
         public void disconnect() { closeSocket(); }
 
         @JavascriptInterface
-        public String version() { return "3"; }
+        public String version() { return "4"; }
+
+        /** Readings for the car screen (car.js), a few times a second. */
+        @JavascriptInterface
+        public void carData(String json) {
+            try { CarState.latest = new CarState(json); } catch (JSONException ignored) { }
+        }
+
+        @JavascriptInterface
+        public boolean carShown() { return carShown; }
 
         /** Keep running with the screen off. Call while the app is on screen (Android refuses it from the background). */
         @JavascriptInterface
@@ -549,6 +573,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (current == this) { current = null; CarState.latest = null; }
         closeSocket();
         main.removeCallbacks(ticker);
         endGps();

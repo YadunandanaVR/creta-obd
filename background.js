@@ -15,6 +15,9 @@ window.APP_BG = false;          // true while the app is off screen: record, don
 window.__appVisible = v => { window.APP_BG = !v; if (v) { bgStopped = false; bgTextAt = 0; } };
 window.__bgStop = () => { bgStopped = true; bgActive = false; window.TRIPS?.finish("stopped by you"); };
 
+// the gauges were opened on the car display: start reading at once, even if the user stopped it earlier
+window.__carWake = () => { bgStopped = false; bgLastUse = Date.now(); bgStep(); };
+
 let bgActive = false, bgStopped = false, bgLastUse = 0, bgTextAt = 0, wakeLock = null, wakeBusy = false;
 
 function bgText() {
@@ -26,12 +29,12 @@ function bgText() {
 function bgStep() {
   const now = Date.now(), b = bgBridge(), direct = ENGINE?.kind === "direct" && !ENGINE.demo;
   const busy = !!window.TRIPS?.current || (S?.connected && (L("0C") || 0) > 300);
-  if (busy || (S?.connected && !window.APP_BG)) bgLastUse = now;
+  if (busy || (S?.connected && !window.APP_BG) || window.CAR_SHOWN) bgLastUse = now;
   // idle in the background: retry the adapter less often, it's probably a parked car
   if (ENGINE) ENGINE.retryMs = window.APP_BG && now - bgLastUse > 120000 ? 20000 : 5000;
   if (b && direct) {
     const want = bgOn() && !bgStopped && bgLastUse > 0 && now - bgLastUse < BG_IDLE_S * 1000;
-    if (want && !bgActive && !window.APP_BG) { bgActive = true; b.startBackground(); }
+    if (want && !bgActive && (!window.APP_BG || window.CAR_SHOWN)) { bgActive = true; b.startBackground(); }
     if (!want && bgActive) { bgActive = false; b.stopBackground(); }
     if (bgActive && now - bgTextAt > 5000) { bgTextAt = now; b.updateBackground(bgText()); }
   }
