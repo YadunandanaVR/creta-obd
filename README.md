@@ -116,7 +116,7 @@ On a phone the four main pages are in the bar at the bottom and the rest are und
 
 ## Updates
 
-The Android app updates itself from this repository's releases: **More → App update** shows the installed version and any newer one. With **Update automatically** on, new versions download on Wi-Fi. Android asks you to confirm the first one, and wants **Allow from this source** turned on once. After that, on Android 12 and newer, updates install by themselves a few seconds after you leave the app, never while it's connected to the car or recording. Trips and settings stay. The website is always the newest version.
+The Android app updates itself from this repository's releases: **More → App update** shows the installed version and any newer one. With **Update automatically** on, new versions download on Wi-Fi. Android wants **Allow from this source** turned on once. After that, on Android 12 and newer, updates install by themselves a few seconds after you leave the app (older phones ask each time), never while it's connected to the car or recording. Trips and settings stay. The website is always the newest version.
 
 Builds up to 16 were signed with throwaway keys, so moving from them needs one last manual install: save a backup (**Export & sync → Everything**), uninstall, install the new version, restore.
 

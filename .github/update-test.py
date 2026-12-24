@@ -1,5 +1,5 @@
 """Emulator test: build 1 of the app updates itself to the latest GitHub release and keeps its data.
-Usage: update-test.py ask|silent"""
+Usage: update-test.py tap|leave   (tap Install update, or just leave the app)"""
 import json, os, re, subprocess, sys, time, urllib.request
 import websocket      # pip: websocket-client
 PKG, MODE = "com.cretaobd.app", sys.argv[1]
@@ -30,7 +30,7 @@ def tap(*texts, secs=60):
     shot("not-found"); print(adb("shell", "cat", "/sdcard/ui.xml", check=False)[:6000])
     raise SystemExit(f"never saw {texts}")
 
-adb("install", *(["-i", PKG] if MODE == "silent" else []), APK)
+adb("install", APK)
 adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow")
 old = version(); print("installed build", old)
 adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
@@ -59,11 +59,11 @@ while time.time() < end:
     time.sleep(3)
 else: shot("not-ready"); raise SystemExit("the update never became ready")
 time.sleep(1); shot("1-update-screen")
-if s["silent"] != (MODE == "silent"): raise SystemExit("wrong starting point for this test")
-if MODE == "ask":
+if MODE == "tap":
     js("document.querySelector('[data-upd=install]').click()")
-    time.sleep(6); shot("2-android-asks")
-    tap("Update", "Install", secs=30)
+    time.sleep(6); shot("2-after-tap")
+    if version() == old: print("Android asked"); tap("Update", "Install", secs=30)
+    else: print("Android didn't ask")
 else:
     time.sleep(5)
     if version() != old: raise SystemExit("installed while the app was still open")

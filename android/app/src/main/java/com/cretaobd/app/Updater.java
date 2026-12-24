@@ -35,8 +35,8 @@ import java.util.concurrent.Executors;
  * the page. A download must match the size and SHA-256 that GitHub lists, and be this app with a higher build number.
  * Android itself then refuses it unless it's signed with the same key as the installed app.
  *
- * Android asks before the first update. After that the app counts as its own installer, and Android 12 and newer
- * lets it update without asking. It never does that while a trip, the adapter or the car screen is in use.
+ * Once the user has allowed the app to install apps, Android 12 and newer lets it update itself without asking each
+ * time. It never does that by itself while a trip, the adapter or the car screen is in use.
  */
 final class Updater {
     static final String REPO = "YadunandanaVR/creta-obd";
@@ -96,12 +96,8 @@ final class Updater {
     }
     /** The user has allowed this app to install apps (Android's "Install unknown apps" switch). */
     boolean allowed() { return ctx.getPackageManager().canRequestPackageInstalls(); }
-    /** Android will install without asking: the app installed itself last time. */
-    boolean silent() {
-        if (Build.VERSION.SDK_INT < 31 || !allowed()) return false;
-        try { return ctx.getPackageName().equals(ctx.getPackageManager().getInstallSourceInfo(ctx.getPackageName()).getInstallingPackageName()); }
-        catch (PackageManager.NameNotFoundException e) { return false; }
-    }
+    /** Android lets an app replace itself without a question each time. If it asks anyway, result() handles that. */
+    boolean silent() { return Build.VERSION.SDK_INT >= 31 && allowed(); }
 
     // ---------------------------------------------------------------- check and download
     /** When the app opens: look for an update now and then, and fetch it on Wi-Fi. */

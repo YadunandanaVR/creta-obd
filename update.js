@@ -23,7 +23,7 @@ function updHtml(u) {
   }[u.state] || "";
   return `<p class="muted" style="margin-top:0">Installed: version ${u.build}</p>${body}
     <label style="display:flex;gap:10px;align-items:center;margin-top:18px"><input type="checkbox" id="updAuto" ${u.auto ? "checked" : ""}> Update automatically</label>
-    <p class="muted" style="font-size:13.5px;margin:6px 0 0">Downloads new versions on Wi-Fi. ${u.silent ? "Installs them after you leave the app, never while it's connected to the car." : "Android asks you to confirm the first one. After that, on Android 12 and newer, they install by themselves after you leave the app, never while it's connected to the car."}</p>`;
+    <p class="muted" style="font-size:13.5px;margin:6px 0 0">Downloads new versions on Wi-Fi. ${u.silent ? "Installs them after you leave the app, never while it's connected to the car." : "Once you've allowed installs, Android 12 and newer installs them after you leave the app, never while it's connected to the car. Older phones ask each time."}</p>`;
 }
 function showUpdate() { const u = UPD(); if (!u) return; updOpen = true; warnBox("App update", updHtml(u)); }
 
