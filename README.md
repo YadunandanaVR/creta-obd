@@ -114,6 +114,12 @@ On a phone the four main pages are in the bar at the bottom and the rest are und
 
 **Header:** tap the vehicle name to switch or edit vehicles. The bars show Bluetooth link quality, and the padlock shows read-only mode (it turns red when you arm write mode). **Theme** and **Help** are under More.
 
+## Updates
+
+The Android app updates itself from this repository's releases: **More → App update** shows the installed version and any newer one. With **Update automatically** on, new versions download on Wi-Fi. Android asks you to confirm the first one, and wants **Allow from this source** turned on once. After that, on Android 12 and newer, updates install by themselves a few seconds after you leave the app, never while it's connected to the car or recording. Trips and settings stay. The website is always the newest version.
+
+Builds up to 16 were signed with throwaway keys, so moving from them needs one last manual install: save a backup (**Export & sync → Everything**), uninstall, install the new version, restore.
+
 ## On the car's own screen (Android Auto)
 
 The Android app can show the gauges on the car display, so the phone stays in your pocket: speed, revs, gear, coolant, battery, mileage and the current trip, in large figures with day and night colours. One button switches between **Gauges**, **Engine** and **Trip**. Overheating, a check-engine light and a battery that isn't charging show as a red bar. The car screen only shows readings. It can't clear codes or send anything to the car.
@@ -259,6 +265,7 @@ obd-engine.js     OBD engine: ELM327 protocol, PID decoding, DTCs, Mode 06/09, b
 obd-demo.js       Simulated ELM327 + ECUs for ?demo= modes and testing
 trips.js          Trip logbook, fuel model, GPS, missed-reading repair, fill-up calibration
 car.js            Readings for the Android Auto screen (drawn by CarDashService / CarPainter in android/)
+update.js         App update screen (Updater.java in android/ does the work)
 background.js     Recording with the phone locked (Android service control, screen wake lock on the web)
 driving.js        Driving coach (gear learning, clutch/shift/brake analysis, scores)
 hood.js           Systems panel, cylinder health, CSS-3D fallback engine

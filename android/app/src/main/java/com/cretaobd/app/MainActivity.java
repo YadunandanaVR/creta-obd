@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
     /** Nobody is using the app and nothing is being recorded: a good moment to replace it. */
     private final Runnable quietUpdate = () -> {
         Updater u = Updater.get(this);
-        if (!visible && !awake() && socket == null && fileCallback == null && u.auto() && u.ready() && u.silent()) u.install();
+        if (!visible && !awake() && this.socket == null && this.fileCallback == null && u.auto() && u.ready() && u.silent()) u.install();
     };
 
     private boolean awake() { return background || carShown; }

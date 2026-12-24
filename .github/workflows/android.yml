@@ -73,7 +73,7 @@ jobs:
           MSG: ${{ github.event.head_commit.message }}
         run: |
           { echo "New: $(printf '%s' "$MSG" | head -n 1)"; echo
-            echo "OBD Dashboard for Android. From build 17 on, the app updates itself: More, App update."
+            echo "OBD Dashboard for Android. This version updates itself from now on: More, App update."
             echo "Installing for the first time: download **creta-obd.apk** on the phone and open it."
             echo "Coming from build 16 or older: save a backup (Export & sync, Everything), uninstall the old app, install this one and restore."
           } > notes.md
