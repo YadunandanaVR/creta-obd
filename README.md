@@ -114,6 +114,17 @@ On a phone the four main pages are in the bar at the bottom and the rest are und
 
 **Header:** tap the vehicle name to switch or edit vehicles. The bars show Bluetooth link quality, and the padlock shows read-only mode (it turns red when you arm write mode). **Theme** and **Help** are under More.
 
+## On the car's own screen (Android Auto)
+
+The Android app can show the gauges on the car display, so the phone stays in your pocket: speed, revs, gear, coolant, battery, mileage and the current trip, in large figures with day and night colours. One button switches between **Gauges**, **Engine** and **Trip**. Overheating, a check-engine light and a battery that isn't charging show as a red bar. The car screen only shows readings. It can't clear codes or send anything to the car.
+
+1. Open OBD Dashboard on the phone and connect to the adapter once.
+2. Android Auto settings → tap **Version** about 10 times → ⋮ → **Developer settings** → turn on **Unknown sources**.
+3. Android Auto settings → **Customize launcher** → tick **OBD Dashboard**.
+4. Before driving, open OBD Dashboard on the phone, then open it on the car screen. The phone can be locked after that.
+
+Google Maps keeps giving directions while the gauges are open. The app isn't on Google Play, and Google may stop Android Auto from listing such apps.
+
 ## Trips, mileage & cost
 
 - A trip **starts automatically** when the engine runs and **ends** 30 s after it stops (or 3 min after losing the connection).
@@ -247,6 +258,7 @@ obd-engine.js     OBD engine: ELM327 protocol, PID decoding, DTCs, Mode 06/09, b
                   read-only guard, Web Serial + Android-bridge transports, link quality, UDS reads
 obd-demo.js       Simulated ELM327 + ECUs for ?demo= modes and testing
 trips.js          Trip logbook, fuel model, GPS, missed-reading repair, fill-up calibration
+car.js            Readings for the Android Auto screen (drawn by CarDashService / CarPainter in android/)
 background.js     Recording with the phone locked (Android service control, screen wake lock on the web)
 driving.js        Driving coach (gear learning, clutch/shift/brake analysis, scores)
 hood.js           Systems panel, cylinder health, CSS-3D fallback engine

@@ -167,7 +167,7 @@ public class CarDashService extends CarAppService {
         }
 
         static String[] message(CarState s) {
-            if (s == null) return new String[]{"Open OBD Dashboard on your phone", "Do this before you drive off. The gauges appear here by themselves."};
+            if (s == null) return new String[]{"Open OBD Dashboard on your phone", "Only while parked. The gauges then appear here by themselves."};
             if (!s.connected) return new String[]{"Looking for the OBD adapter", "Check that it's plugged in and the ignition is on."};
             return new String[]{"Ignition is off", "The gauges come back when you switch it on."};
         }
