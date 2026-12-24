@@ -235,13 +235,11 @@ Try asking: *"Any fault codes?"*, *"How's my battery?"*, *"Summarise my last 5 t
 | 3D view looks plain / slow | It needs internet once to fetch the 3D library. Tap ✨ to switch to *Balanced* on slower phones. |
 | Battery drains when parked | Cheap adapters draw power. Unplug when the car is parked for days. |
 
-## Updating the app
+## Releases (for developers)
 
-Each new APK currently has a different signing key, so Android won't install it over the old one:
-1. **Export & sync → Everything (JSON)** (backup).
-2. Uninstall the old app → install the new APK → **♻ Restore from backup**.
+Releases are signed with one permanent key, kept in the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`. The build stops if the key is missing or different, because nobody could install the result as an update. The first line of the commit message is shown in the app as what's new. **Actions → Test the in-app update** lets an old build update itself on an emulator.
 
-Every push to `main` builds a new APK automatically (GitHub Actions) and publishes it as the latest release. The web app updates through GitHub Pages.
+Every push to `main` that changes the app builds a new APK automatically (GitHub Actions) and publishes it as the latest release. The web app updates through GitHub Pages.
 
 ## Demo modes
 
