@@ -647,7 +647,7 @@ def lan_ip():
     finally:
         s.close()
 
-STATIC = {**{f: "text/javascript" for f in ("obd-engine.js", "obd-demo.js", "sw.js", "trips.js", "background.js", "car.js", "driving.js",
+STATIC = {**{f: "text/javascript" for f in ("obd-engine.js", "obd-demo.js", "sw.js", "trips.js", "background.js", "car.js", "update.js", "driving.js",
                                           "hood.js", "hidden.js", "extras.js", "hood3d.js")},
           "ui.css": "text/css", "manifest.json": "application/manifest+json", "icon.svg": "image/svg+xml",
           "icon-192.png": "image/png", "icon-512.png": "image/png"}

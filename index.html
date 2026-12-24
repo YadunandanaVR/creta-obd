@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="OBD Dashboard">
-<link rel="stylesheet" href="ui.css?v=24">
+<link rel="stylesheet" href="ui.css?v=26">
 </head>
 <body>
 <header>
@@ -47,6 +47,7 @@
     <button data-t="console"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l5 5-5 5M12 17h7"/></svg>Console</button>
     <hr>
     <button type="button" id="themeBtn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Theme</button>
+    <button type="button" id="updBtn" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg>App update</button>
     <button type="button" id="helpBtn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 .8-1 1.700M12 16.800v.1"/></svg>Help</button>
   </div>
 </nav>
@@ -1468,6 +1469,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:" && !OBD.isNat
 </script>
 <script src="trips.js?v=24"></script>
 <script src="car.js?v=25"></script>
+<script src="update.js?v=26"></script>
 <script src="background.js?v=25"></script>
 <script src="driving.js?v=24"></script>
 <script src="hood.js?v=24"></script>

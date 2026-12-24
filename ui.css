@@ -306,4 +306,7 @@ body.reporting > header, body.reporting > nav, body.reporting > main{display:non
 .rep table{width:100%;border-collapse:collapse}.rep td,.rep th{border-bottom:1px solid #e3e6ea;padding:5px 6px;text-align:left;vertical-align:top}
 .rep .muted{color:#667}
 @media print{ .rep-bar{display:none} body.reporting #reportView{position:static;overflow:visible} body{background:#fff} }
+.dotted{position:relative}
+nav .dotted::after{content:"";position:absolute;top:10px;right:calc(50% - 18px);width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.nav-more .dotted::after{top:calc(50% - 4px);right:14px}
 [hidden]{display:none!important}

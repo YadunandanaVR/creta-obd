@@ -87,6 +87,22 @@ public class MainActivity extends Activity {
         carShown = on;
         if (current != null) { current.keepAwake(); current.js("window.__carShown && window.__carShown(" + on + ")"); }
     }
+
+    // ---------------------------------------------------------------- app updates (Updater)
+    static void updateChanged() {
+        new Handler(Looper.getMainLooper()).post(() -> { if (current != null) current.js("window.__upd && window.__upd()"); });
+    }
+    /** Show Android's "update this app?" question. Only possible while the app is on screen. */
+    static boolean confirmUpdate(Intent i) {
+        if (current == null || !current.visible) return false;
+        try { current.startActivity(i); return true; } catch (RuntimeException e) { return false; }
+    }
+    /** Nobody is using the app and nothing is being recorded: a good moment to replace it. */
+    private final Runnable quietUpdate = () -> {
+        Updater u = Updater.get(this);
+        if (!visible && !awake() && socket == null && fileCallback == null && u.auto() && u.ready() && u.silent()) u.install();
+    };
+
     private boolean awake() { return background || carShown; }
     private void keepAwake() {
         main.removeCallbacks(ticker);
@@ -180,11 +196,15 @@ public class MainActivity extends Activity {
         super.onStart();
         visible = true;
         js("window.__appVisible && window.__appVisible(true)");
+        main.removeCallbacks(quietUpdate);
+        Updater.get(this).autoRun();
+        updateChanged();            // the "install unknown apps" switch may have changed
     }
     @Override
     protected void onStop() {
         visible = false;
         js("window.__appVisible && window.__appVisible(false)");
+        main.postDelayed(quietUpdate, 8000);
         super.onStop();
     }
     private ValueCallback<Uri[]> fileCallback;
@@ -411,7 +431,29 @@ public class MainActivity extends Activity {
         public void disconnect() { closeSocket(); }
 
         @JavascriptInterface
-        public String version() { return "4"; }
+        public String version() { return "5"; }
+
+        @JavascriptInterface
+        public String updateState() { return Updater.get(MainActivity.this).json(); }
+        @JavascriptInterface
+        public void setAutoUpdate(boolean on) { Updater.get(MainActivity.this).setAuto(on); }
+        /** The user tapped a button on the update screen. */
+        @JavascriptInterface
+        public void updateAction(String what) {
+            Updater u = Updater.get(MainActivity.this);
+            switch (what) {
+                case "check": u.check(false, false); break;
+                case "download": u.download(); break;
+                case "install": u.install(); break;
+                case "allow":
+                    runOnUiThread(() -> {
+                        try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
+                        catch (Exception e) { u.fail("Open Android Settings and search for \"Install unknown apps\"."); }
+                    });
+                    break;
+                default:
+            }
+        }
 
         /** Readings for the car screen (car.js), a few times a second. */
         @JavascriptInterface
@@ -576,6 +618,7 @@ public class MainActivity extends Activity {
         if (current == this) { current = null; CarState.latest = null; }
         closeSocket();
         main.removeCallbacks(ticker);
+        main.removeCallbacks(quietUpdate);
         endGps();
         RecorderService.onStop = isChangingConfigurations() ? RecorderService.onStop : null;
         if (!isChangingConfigurations()) RecorderService.stop(this);
