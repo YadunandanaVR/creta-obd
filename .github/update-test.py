@@ -1,6 +1,7 @@
 """Emulator test: build 1 of the app updates itself to the latest GitHub release and keeps its data.
 Usage: update-test.py ask|silent"""
-import os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time, urllib.request
+import websocket      # pip: websocket-client
 PKG, MODE = "com.cretaobd.app", sys.argv[1]
 APK = "android/app/build/outputs/apk/debug/app-debug.apk"
 os.makedirs("shots", exist_ok=True)
@@ -35,19 +36,37 @@ old = version(); print("installed build", old)
 adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
 time.sleep(6)
 adb("shell", "run-as", PKG, "sh", "-c", "'mkdir -p files && echo kept > files/marker'")
-tap("More"); tap("App update")
+
+def js(code):
+    """Run code in the app's page through the WebView debugging port (open because this is a debug build)."""
+    pid = adb("shell", "pidof", PKG).strip()
+    adb("forward", "tcp:9222", f"localabstract:webview_devtools_remote_{pid}")
+    url = json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=10))[0]["webSocketDebuggerUrl"]
+    ws = websocket.create_connection(url, timeout=15, suppress_origin=True)
+    ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": code, "userGesture": True, "returnByValue": True}}))
+    while True:
+        m = json.loads(ws.recv())
+        if m.get("id") == 1: ws.close(); return m["result"]["result"].get("value")
+
+js("localStorage.setItem('testTrip', 'kept')")
+time.sleep(2)
+js("document.querySelector('#updBtn').click()")
 end = time.time() + 90
-while not find("Install update") and time.time() < end:
-    if find("Download", "Check for updates"): tap("Download", "Check for updates", secs=5)
-    time.sleep(2)
-shot("1-update-screen")
+while time.time() < end:
+    s = json.loads(js("AndroidBT.updateState()")); print(s, flush=True)
+    if s["state"] == "ready": break
+    if s["state"] in ("available", "idle", "error"): js("document.querySelector('[data-upd]').click()")
+    time.sleep(3)
+else: shot("not-ready"); raise SystemExit("the update never became ready")
+time.sleep(1); shot("1-update-screen")
+if s["silent"] != (MODE == "silent"): raise SystemExit("wrong starting point for this test")
 if MODE == "ask":
-    tap("Install update")
-    time.sleep(8)
-    shot("2-android-asks"); tap("Update", "Install", secs=30)
+    js("document.querySelector('[data-upd=install]').click()")
+    time.sleep(6); shot("2-android-asks")
+    tap("Update", "Install", secs=30)
 else:
-    end = time.time() + 60
-    while "update.apk" not in adb("shell", "run-as", PKG, "ls", "cache", check=False) and time.time() < end: time.sleep(2)
+    time.sleep(5)
+    if version() != old: raise SystemExit("installed while the app was still open")
     adb("shell", "input", "keyevent", "HOME")
 end = time.time() + 90
 while version() == old and time.time() < end: time.sleep(2)
@@ -56,5 +75,6 @@ print("now build", new, "| marker:", adb("shell", "run-as", PKG, "cat", "files/m
 print(adb("logcat", "-d", "-s", "CretaOBD:*", check=False)[-1500:])
 if new <= old: raise SystemExit("not updated")
 if "kept" not in adb("shell", "run-as", PKG, "cat", "files/marker"): raise SystemExit("data was lost")
-adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(6); shot("4-new-version")
+adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(8); shot("4-new-version")
+if js("localStorage.getItem('testTrip')") != "kept": raise SystemExit("the page's data was lost")
 print("OK", MODE)

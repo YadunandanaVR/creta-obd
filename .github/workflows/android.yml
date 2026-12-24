@@ -3,7 +3,7 @@ name: Build Android app
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'server.py', 'mcp_server/**', 'sw.js', '.github/workflows/update-test.yml']   # no app update for these
+    paths-ignore: ['**.md', 'server.py', 'mcp_server/**', 'sw.js', '.github/**']   # no app update for these
   workflow_dispatch:
 
 permissions:

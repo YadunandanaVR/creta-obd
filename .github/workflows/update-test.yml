@@ -30,6 +30,7 @@ jobs:
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           cd android && GITHUB_RUN_NUMBER=1 ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks" gradle --no-daemon assembleDebug
           rm "$RUNNER_TEMP/release.jks"
+      - run: pip install websocket-client==1.8.0
       - name: Allow the emulator to use the processor's virtualisation
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -40,7 +41,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: python3 android/update-test.py ${{ matrix.mode }}
+          script: python3 .github/update-test.py ${{ matrix.mode }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
