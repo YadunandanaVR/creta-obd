@@ -1,6 +1,7 @@
 package com.cretaobd.app;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.media.MediaDescription;
@@ -14,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.service.media.MediaBrowserService;
+import android.view.KeyEvent;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,15 +40,21 @@ public class CarMediaService extends MediaBrowserService {
     static final String[] PAGES = {"Drive", "Health", "Trips", "More"};
     static final String DIAL = "dial";
     private static final String ANDROID_AUTO = "com.google.android.projection.gearhead";
-    /** The large view follows each reading; lists are fetched again as a whole by the car, so they change less often. */
-    private static final long EVERY_MS = 1000, LARGE_MS = 400, DRIVE_MS = 1500, LIST_MS = 4000;
+    /**
+     * The large view follows each reading. A list is different: Android Auto can only load it again as a whole, which
+     * shows as a blink. So the page sends figures for the lists only in clear steps (hold() in car.js), and a list is
+     * sent again only when something really changed and has stayed that way for a moment.
+     */
+    private static final long EVERY_MS = 1000, LARGE_MS = 400, SETTLE_MS = 3000;
     private static final int ART = 640;
     private static volatile CarMediaService current;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService draw = Executors.newSingleThreadExecutor();      // pictures, away from the phone app's own screen
     private final Map<String, String> sent = new HashMap<>();      // lists the car has open, as last sent
-    private final Map<String, Long> sentAt = new HashMap<>();
+    private final Map<String, String> next = new HashMap<>();      // what a list will change to, and since when
+    private final Map<String, Long> since = new HashMap<>();
+    private final Map<String, String> urgent = new HashMap<>();    // the warning a list was sent with
     private MediaSession session;
     private boolean shown, playing;
     private String now = DIAL;           // the tile shown large
@@ -64,6 +72,15 @@ public class CarMediaService extends MediaBrowserService {
             @Override public void onPlayFromSearch(String q, Bundle b) { play(DIAL); }
             @Override public void onSkipToNext() { play(step(now, 1)); }
             @Override public void onSkipToPrevious() { play(step(now, -1)); }
+            @Override public void onCustomAction(String a, Bundle b) { play("next".equals(a) ? step(now, 1) : a); }
+            /** The buttons on the steering wheel, also without next and previous buttons on the screen. */
+            @Override public boolean onMediaButtonEvent(Intent i) {
+                KeyEvent e = i.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                int k = e == null ? 0 : e.getKeyCode();
+                if (k != KeyEvent.KEYCODE_MEDIA_NEXT && k != KeyEvent.KEYCODE_MEDIA_PREVIOUS) return super.onMediaButtonEvent(i);
+                if (e.getAction() == KeyEvent.ACTION_DOWN) play(step(now, k == KeyEvent.KEYCODE_MEDIA_NEXT ? 1 : -1));
+                return true;
+            }
             @Override public void onPause() { pause(); }
             @Override public void onStop() { pause(); }
         }, main);
@@ -104,8 +121,9 @@ public class CarMediaService extends MediaBrowserService {
 
     @Override
     public void onLoadChildren(String parent, Result<List<MediaItem>> result) {
-        List<MediaItem> l = items(parent, CarState.fresh());
-        if (!ROOT.equals(parent)) { sent.put(parent, text(l)); sentAt.put(parent, SystemClock.elapsedRealtime()); show(); }
+        CarState s = CarState.fresh();
+        List<MediaItem> l = items(parent, s);
+        if (!ROOT.equals(parent)) { sent.put(parent, text(l)); next.remove(parent); urgent.put(parent, urgency(parent, s)); show(); }
         result.sendResult(l);
     }
 
@@ -127,7 +145,7 @@ public class CarMediaService extends MediaBrowserService {
             return l;
         }
         if (drive && !s.warn.isEmpty()) l.add(item(DIAL + "/warn", s.warn, "Warning", CarTiles.glyph("warn", "bad"), false, "", true));
-        for (CarTile t : page.items) l.add(item(t.id, t.title, t.sub, t.row ? CarTiles.glyph(t.icon, t.colour) : large(s, t), t.folder(), t.group, t.row));
+        for (CarTile t : page.items) l.add(item(t.id, t.title, t.sub, t.row || t.symbol() ? CarTiles.glyph(t.icon, t.colour) : CarTiles.of(t), t.folder(), t.group, t.row));
         if (l.isEmpty()) l.add(item(DIAL, "Nothing here yet", "It fills up as you drive.", CarTiles.glyph("info", ""), false, "", true));
         return l;
     }
@@ -138,11 +156,9 @@ public class CarMediaService extends MediaBrowserService {
         return new MediaItem(new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(sub).setIconUri(art).setExtras(b).build(),
                 folder ? MediaItem.FLAG_BROWSABLE : MediaItem.FLAG_PLAYABLE);
     }
-    /** Speed and revs come straight from the latest reading, the rest from the last page. */
-    private static Uri large(CarState s, CarTile t) {
-        return live(s) && "speed".equals(t.kind) ? CarTiles.speed(s) : live(s) && "rpm".equals(t.kind) ? CarTiles.rpm(s) : CarTiles.of(t);
-    }
-    private static String text(List<MediaItem> l) {
+    /** Changes to this can't wait: a warning, or readings starting or stopping. */
+    private static String urgency(String parent, CarState s) { return live(s) + "/" + (CarTile.find(CarTile.pages, parent) != null) + "/" + (s == null ? "" : s.warn); }
+    static String text(List<MediaItem> l) {
         StringBuilder b = new StringBuilder();
         for (MediaItem i : l) b.append(i.getDescription().getTitle()).append('|').append(i.getDescription().getSubtitle()).append('|').append(i.getDescription().getIconUri()).append('\n');
         return b.toString();
@@ -165,12 +181,17 @@ public class CarMediaService extends MediaBrowserService {
     }
     private void pause() { playing = false; state(); }
 
-    private void state() {
-        session.setPlaybackState(new PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
-                        | PlaybackState.ACTION_PLAY_FROM_SEARCH | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
-                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, playing ? 1 : 0).build());
+    /** Android Auto always draws its player around a media app. Its own music buttons are left out, and these go in their place. */
+    static PlaybackState buttons(boolean playing) {
+        return new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH)
+                .addCustomAction(DIAL, "Speed", R.drawable.ic_drive)
+                .addCustomAction("vengine", "Engine", R.drawable.ic_engine)
+                .addCustomAction("vtrip", "Trip", R.drawable.ic_trips)
+                .addCustomAction("next", "Next reading", R.drawable.ic_next)
+                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, playing ? 1 : 0).build();
     }
+    private void state() { session.setPlaybackState(buttons(playing)); }
 
     /** The car is showing this app, so the phone has to keep reading, even while it's locked. */
     private void show() {
@@ -202,11 +223,12 @@ public class CarMediaService extends MediaBrowserService {
         }
         CarState s = CarState.fresh();
         for (String parent : new ArrayList<>(sent.keySet())) {
-            Long at = sentAt.get(parent);
-            if (at != null && t - at < (PAGES[0].equals(parent) ? DRIVE_MS : LIST_MS)) continue;
             List<MediaItem> l = items(parent, s);
-            if (text(l).equals(sent.get(parent))) continue;
-            sentAt.put(parent, t);
+            String is = text(l), u = urgency(parent, s);
+            if (is.equals(sent.get(parent))) { next.remove(parent); continue; }
+            if (!is.equals(next.get(parent))) { next.put(parent, is); since.put(parent, t); }
+            if (u.equals(urgent.get(parent)) && t - since.get(parent) < SETTLE_MS) continue;
+            sent.put(parent, is); urgent.put(parent, u);
             // draw first, then tell the car: it finds the new pictures ready and doesn't show empty tiles
             draw.execute(() -> {
                 for (MediaItem i : l) CarTiles.ready(this, i.getDescription().getIconUri());
@@ -220,7 +242,7 @@ public class CarMediaService extends MediaBrowserService {
         CarState s = CarState.fresh();
         CarTile t = CarTile.find(CarTile.pages, now);
         String[] x = lines(s, t);
-        String id = now, all = String.join("\n", x) + (dial(t) && live(s) ? s.look() : large(s, t == null ? CarTile.NONE : t));
+        String id = now, all = String.join("\n", x) + (dial(t) && live(s) ? s.look() : dial(t) ? "" : t.look()) + CarTile.theme;
         if (all.equals(lastText)) return;
         lastText = all;
         draw.execute(() -> {
@@ -240,10 +262,14 @@ public class CarMediaService extends MediaBrowserService {
 
     /** The large picture: the whole instrument for speed, one gauge for any other tile. */
     static Bitmap art(Context c, CarState s, CarTile t) {
-        if (!dial(t)) return CarTiles.draw(c, large(s, t), ART);
-        if (!live(s)) return CarTiles.draw(c, CarTiles.glyph("car", ""), ART);
+        boolean many = !dial(t) && !t.cells.isEmpty();
+        if (!dial(t) && t.cells.size() < 2) return CarTiles.draw(c, CarTiles.of(many ? t.cells.get(0) : t), ART);
+        if (!many && !live(s)) return CarTiles.draw(c, CarTiles.glyph("car", ""), ART);
         Bitmap b = Bitmap.createBitmap(ART, ART, Bitmap.Config.ARGB_8888);
-        new CarPainter(c, CarTile.theme).cover(new Canvas(b), ART, s);
+        CarPainter p = new CarPainter(c, CarTile.theme);
+        if (!many) p.cover(new Canvas(b), ART, s);
+        else if ("table".equals(t.kind)) p.table(new Canvas(b), ART, t.title, t.cells);
+        else p.view(new Canvas(b), ART, t.cells);
         return b;
     }
 
@@ -258,7 +284,14 @@ public class CarMediaService extends MediaBrowserService {
         String speed = CarPainter.n(s.speed, 0, " km/h") + " · " + rpm(s);
         String more = s.tempName + " " + CarPainter.n(s.temp, 0, "°C") + " · Battery " + CarPainter.n(s.volts, 1, " V");
         if (!s.warn.isEmpty()) return new String[]{s.warn, speed, more};
-        return dial(t) ? new String[]{speed, more, s.hasTrip ? "This trip " + CarPainter.n(s.tripKm, 1, " km") : ""} : new String[]{t.headline(), t.sub, speed};
+        if (dial(t)) return new String[]{CarPainter.n(s.speed, 0, " km/h"), rpm(s) + (s.gear.isEmpty() ? "" : " · Gear " + s.gear), more};
+        if (t.cells.isEmpty()) return new String[]{t.headline(), t.sub, speed};
+        // the figures of a view also in words: the player's text is larger than its picture
+        String[] l = {"", "", speed};
+        int half = t.cells.size() < 3 ? 1 : t.symbol() && !"table".equals(t.kind) ? 2 : 1;
+        for (int i = 0; i < t.cells.size(); i++) { int k = i < half ? 0 : 1; l[k] += (l[k].isEmpty() ? "" : " · ") + t.cells.get(i).headline(); }
+        if (l[1].isEmpty()) l[1] = t.sub;
+        return l;
     }
 
     private static String rpm(CarState s) { return Float.isNaN(s.rpm) ? "– rpm" : String.format(Locale.US, "%,d rpm", Math.round(s.rpm / 10) * 10); }

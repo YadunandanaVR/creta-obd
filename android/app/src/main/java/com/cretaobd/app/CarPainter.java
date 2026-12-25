@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -14,6 +15,7 @@ import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 
+import java.util.List;
 import java.util.Locale;
 
 /** Draws the pictures for the car's display in the phone's theme: lit gauges with one big figure each, for one short glance. */
@@ -42,21 +44,24 @@ final class CarPainter {
 
     // ---------------------------------------------------------------- pictures
     /** One reading. part is 0 to 1, or NaN for a plain number; red marks where trouble starts (2 = never). */
-    void tile(Canvas c, float size, float part, float red, String value, String unit, String name, String icon) {
+    /* label: written on the gauge instead of the symbol. */
+    void tile(Canvas c, float size, float part, float red, String value, String unit, String name, String icon, String label) {
         int col = colour(name, text);
         float mid = size / 2;
         base(c, size, size, name.isEmpty() ? muted : col, size * 0.5f);
         if (Float.isNaN(part)) {
             sign(c, icon, mid, size * 0.24f, size * 0.2f, name.isEmpty() ? muted : col);
             fit(c, value, mid, size * 0.54f, size * 0.36f, size * 0.86f, col, num);
-            fit(c, unit, mid, size * 0.8f, size * 0.12f, size * 0.84f, muted, txt);
+            fit(c, unit, mid, size * (label.isEmpty() ? 0.8f : 0.735f), size * 0.12f, size * 0.84f, muted, txt);
+            fit(c, label, mid, size * 0.885f, size * 0.105f, size * 0.88f, text, txt);
             return;
         }
         float r = size * 0.385f, cy = size * 0.515f;
         arc(c, mid, cy, r, size * 0.075f, part, red, col);
         fit(c, value, mid, cy - size * 0.015f, size * 0.31f, r * 1.5f, col, num);
         fit(c, unit, mid, cy + size * 0.19f, size * 0.1f, r * 1.1f, muted, txt);
-        sign(c, icon, mid, size * 0.865f, size * 0.15f, name.isEmpty() ? muted : col);
+        if (!label.isEmpty()) fit(c, label, mid, size * 0.885f, size * 0.105f, size * 0.88f, text, txt);
+        else sign(c, icon, mid, size * 0.865f, size * 0.15f, name.isEmpty() ? muted : col);
     }
 
     /** A symbol on a lit disc, for full-width rows. */
@@ -69,30 +74,54 @@ final class CarPainter {
         sign(c, icon, m, m, size * 0.42f, name.isEmpty() ? text : col);
     }
 
-    /** The large view while driving: speed, revs and gear, with coolant, battery and mileage below. A warning adds a red frame. */
+    /** Up to four live gauges on one picture. */
+    void view(Canvas c, float size, List<CarTile> cells) {
+        c.drawColor(dark ? blend(bg, Color.BLACK, 0.55f) : track);
+        float gap = size * 0.012f, s = (size - gap * 3) / 2;
+        for (int i = 0; i < cells.size() && i < 4; i++) {
+            CarTile t = cells.get(i);
+            c.save();
+            c.translate(gap + i % 2 * (s + gap), gap + i / 2 * (s + gap));
+            Path clip = new Path();
+            clip.addRoundRect(0, 0, s, s, s * 0.07f, s * 0.07f, Path.Direction.CW);
+            c.clipPath(clip);
+            tile(c, s, t.part, Float.isNaN(t.red) ? 2 : t.red, t.value, t.unit, t.colour, t.icon, t.title);
+            c.restore();
+        }
+    }
+
+    /** Up to three live readings, large enough for the car's small picture. */
+    void table(Canvas c, float size, String title, List<CarTile> cells) {
+        base(c, size, size, muted, size * 0.5f);
+        fit(c, title, size / 2, size * 0.085f, size * 0.06f, size * 0.9f, muted, txt);
+        float h = size * 0.273f, m = size * 0.03f;
+        for (int i = 0; i < cells.size() && i < 3; i++) {
+            CarTile t = cells.get(i);
+            float y = size * 0.155f + i * h;
+            p.setStyle(Paint.Style.FILL); p.setColor(alpha(track, dark ? 0.45f : 0.55f));
+            c.drawRoundRect(m, y, size - m, y + h * 0.92f, h * 0.16f, h * 0.16f, p);
+            left(c, t.title, size * 0.075f, y + h * 0.25f, size * 0.068f, size * 0.85f, muted, txt);
+            left(c, t.shown(), size * 0.075f, y + h * 0.64f, size * 0.125f, size * 0.85f, text, num);
+        }
+    }
+
+    /** Speed and revs, kept simple because the car shows this picture quite small. A warning adds a red frame. */
     void cover(Canvas c, float size, CarState s) {
         boolean over = s.rpm >= s.redline, alarm = !s.warn.isEmpty();
         base(c, size, size, alarm || over ? bad : ok, size * 0.4f);
         c.save();
         if (alarm) c.scale(0.92f, 0.92f, size / 2, size / 2);           // room for the frame
-        float mid = size / 2, r = size * 0.37f, cy = size * 0.415f, w = size * 0.062f;
+        float mid = size / 2, r = size * 0.43f, cy = size * 0.525f, w = size * 0.075f;
         arc(c, mid, cy, r, w, Float.isNaN(s.rpm) ? 0 : s.rpm / s.rpmMax, s.redline / s.rpmMax, over ? bad : text);
         int step = s.rpmMax > 10000 ? 2000 : 1000;
         for (int v = 0; v <= s.rpmMax; v += step) {
             double t = Math.toRadians(FROM + SWEEP * v / s.rpmMax);
-            float tr = r - w * 1.35f;
-            put(c, String.valueOf(v / 1000), mid + (float) Math.cos(t) * tr, cy + (float) Math.sin(t) * tr, size * 0.042f, v >= s.redline ? bad : muted, num);
+            float tr = r - w * 1.25f;
+            put(c, String.valueOf(v / 1000), mid + (float) Math.cos(t) * tr, cy + (float) Math.sin(t) * tr, size * 0.062f, v >= s.redline ? bad : muted, num);
         }
-        if (!s.gear.isEmpty()) put(c, "Gear " + s.gear, mid, cy - r * 0.5f, size * 0.058f, text, num);
-        fit(c, n(s.speed, 0, ""), mid, cy, size * 0.27f, r * 1.25f, text, num);
-        put(c, "km/h", mid, cy + r * 0.44f, size * 0.05f, muted, txt);
-        fit(c, Float.isNaN(s.rpm) ? "– rpm" : String.format(Locale.US, "%,d rpm", Math.round(s.rpm / 10) * 10), mid, cy + r * 0.7f, size * 0.056f, r, over ? bad : text, num);
-
-        float y = size * 0.875f, h = size * 0.17f, gap = size * 0.02f, bw = (size - gap * 4) / 3;
-        stat(c, gap, y - h / 2, bw, h, "temp", n(s.temp, 0, "°"), s.temp >= s.tempHot ? bad : s.temp >= s.tempHot - 7 ? warn : s.temp >= s.tempWarm ? ok : text);
-        stat(c, gap * 2 + bw, y - h / 2, bw, h, "battery", n(s.volts, 1, ""), text);
-        if (Float.isNaN(s.kmplNow) && s.hasTrip) stat(c, gap * 3 + bw * 2, y - h / 2, bw, h, "trips", n(s.tripKm, 1, "km"), text);
-        else stat(c, gap * 3 + bw * 2, y - h / 2, bw, h, "leaf", n(s.kmplNow, 1, ""), text);
+        fit(c, n(s.speed, 0, ""), mid, cy - size * 0.01f, size * 0.37f, r * 1.3f, text, num);
+        put(c, "km/h", mid, cy + size * 0.215f, size * 0.085f, muted, txt);
+        fit(c, Float.isNaN(s.rpm) ? "– rpm" : String.format(Locale.US, "%,d rpm", Math.round(s.rpm / 10) * 10), mid, size * 0.905f, size * 0.105f, size * 0.55f, over ? bad : text, num);
         c.restore();
         if (alarm) {
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(size * 0.03f); p.setColor(bad);
@@ -131,13 +160,6 @@ final class CarPainter {
         double t = Math.toRadians(FROM + SWEEP * part);
         p.setStyle(Paint.Style.FILL); p.setColor(dark ? bg : panel);
         c.drawCircle(cx + (float) Math.cos(t) * r, cy + (float) Math.sin(t) * r, w * 0.24f, p);
-    }
-
-    private void stat(Canvas c, float l, float t, float w, float h, String icon, String value, int col) {
-        p.setStyle(Paint.Style.FILL); p.setColor(alpha(track, dark ? 0.45f : 0.55f));
-        c.drawRoundRect(l, t, l + w, t + h, h * 0.24f, h * 0.24f, p);
-        sign(c, icon, l + w * 0.2f, t + h / 2, h * 0.44f, col == text ? muted : col);
-        fit(c, value, l + w * 0.64f, t + h / 2, h * 0.5f, w * 0.62f, col, num);
     }
 
     @SuppressLint("UseCompatLoadingForDrawables")
@@ -198,6 +220,17 @@ final class CarPainter {
         p.setTypeface(f); p.setTextSize(size);
         float w = p.measureText(t);
         put(c, t, x, y, w > max ? size * max / w : size, color, f);
+    }
+
+    private void left(Canvas c, String t, float x, float y, float size, float max, int color, Typeface f) {
+        p.setStyle(Paint.Style.FILL); p.setTypeface(f); p.setTextSize(size); p.setColor(color);
+        float w = p.measureText(t);
+        if (w > max) p.setTextSize(size * Math.max(0.7f, max / w));
+        if (p.measureText(t) > max) t = t.substring(0, p.breakText(t, true, max - p.measureText("…"), null)).trim() + "…";
+        p.setTextAlign(Paint.Align.LEFT);
+        android.graphics.Rect b = new android.graphics.Rect();
+        p.getTextBounds("0", 0, 1, b);
+        c.drawText(t, x, y - b.exactCenterY(), p);
     }
 
     private static int alpha(int c, float a) { return (c & 0xffffff) | Math.round(a * 255) << 24; }

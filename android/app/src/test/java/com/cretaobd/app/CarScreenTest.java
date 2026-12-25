@@ -52,18 +52,21 @@ public class CarScreenTest {
         return "{'id':'" + id + "','k':'icon','row':1,'t':'" + t + "','s':'" + s + "','i':'" + i + "','c':'" + c + "','g':'" + g + "'}";
     }
     /** What carPages() in car.js sends. */
-    private static void pages(String theme) throws Exception {
-        CarTile.accept(("{'theme':'" + theme + "','pages':[{'id':'Drive','t':'Drive','k':'folder','items':[{'id':'dial','k':'speed','t':'Speed','s':'Gear 4','i':'drive'},{'id':'rpm','k':'rpm','t':'Engine speed','s':'Running','i':'engine'},"
+    private static void pages(String theme) throws Exception { pages(theme, "", ""); }
+    private static void pages(String theme, String from, String to) throws Exception {
+        CarTile.accept(("{'theme':'" + theme + "','pages':[{'id':'Drive','t':'Drive','k':'folder','items':[{'id':'dial','k':'speed','t':'Speed','s':'Speed, revs, gear','i':'drive'},"
+                + "{'id':'vengine','k':'view','t':'Engine','s':'Four live gauges','i':'engine','cells':[" + g("a", "Coolant", "temp", "", "89", "°C", 0.685, "ok", ",'z':0.862") + "," + g("b", "Battery", "battery", "", "14.4", "V", 0.733, "ok", "") + ","
+                + g("c", "Engine load", "engine", "", "42", "%", 0.42, "", "") + ",{'k':'number','t':'Distance','i':'trips','v':'18.6','u':'km'}]},"
                 + g("temp", "Coolant", "temp", "Normal", "89", "°C", 0.685, "ok", ",'z':0.862") + "," + g("volts", "Battery", "battery", "Charging", "14.4", "V", 0.733, "ok", "") + ","
                 + g("now", "Mileage now", "leaf", "Economical", "16.4", "km/L", 0.547, "ok", "") + ",{'id':'tripkm','k':'number','t':'This trip','i':'trips','s':'34 minutes','v':'18.6','u':'km'},"
-                + g("fuel", "Fuel", "fuel", "Fill up soon", "9", "%", 0.09, "warn", "") + "," + g("load", "Engine load", "engine", "Medium", "42", "%", 0.42, "", "") + "," + g("throttle", "Throttle", "pedal", "Accelerator", "0", "%", 0, "", "") + "]},"
+                + g("fuel", "Fuel", "fuel", "Fill up soon", "9", "%", 0.09, "warn", "") + "," + g("throttle", "Throttle", "pedal", "Accelerator", "0", "%", 0, "", "") + "]},"
                 + "{'id':'Health','t':'Health','k':'folder','items':[" + r("mil", "Check-engine light is on", "See Health on the phone when parked", "engine", "bad", "Needs attention") + ","
                 + r("dtcP0171", "P0171: System too lean (Bank 1)", "Attention. Vacuum leak", "warn", "warn", "Needs attention") + "," + g("mon", "Self-tests", "test", "Still running", "7", "of 9", 0.778, "warn", ",'g':'Tests'") + ","
                 + r("chk1", "Coolant temperature", "89 °C.", "ok", "ok", "All good") + "]},"
                 + "{'id':'Trips','t':'Trips','k':'folder','items':[{'id':'tcost','k':'number','t':'Fuel cost','i':'money','s':'This trip','v':'₹126','u':'','g':'This trip'}," + g("tscore", "Driving", "score", "Good", "82", "/100", 0.82, "ok", ",'g':'This trip'") + ","
                 + r("trip1", "18.6 km in 34 minutes", "24 Dec, 14.8 km/L", "trips", "", "Past trips") + "]},"
-                + "{'id':'More','t':'More','k':'folder','items':[{'id':'live','k':'folder','row':1,'t':'All live data','s':'34 readings','i':'list','items':[" + r("l33", "Barometric pressure", "94 kPa", "fuel", "", "Fuel") + "]},"
-                + "{'id':'coach','k':'folder','row':1,'t':'Driving coach','s':'Tips','i':'coach','items':[]}," + r("car", "Hyundai Creta", "Connected", "car", "", "") + "]}]}").replace('\'', '"'));
+                + "{'id':'More','t':'More','k':'folder','items':[{'id':'live','k':'folder','row':1,'t':'All live data','s':'34 readings','i':'list','items':[" + "{'id':'lt1','k':'table','row':1,'t':'Fuel & Air, 1 of 2','s':'Air flow','i':'fuel','cells':[{'t':'Barometric pressure','v':'94','u':'kPa'},{'t':'Short-term fuel trim of bank 1','v':'-5.5','u':'%'},{'t':'Fuel system status','v':'Closed loop','u':''}]}" + "]},"
+                + "{'id':'coach','k':'folder','row':1,'t':'Driving coach','s':'Tips','i':'coach','items':[]}," + r("car", "Hyundai Creta", "Connected", "car", "", "") + "]}]}").replace(from, to).replace('\'', '"'));
     }
 
     @After
@@ -118,7 +121,8 @@ public class CarScreenTest {
         Canvas c = new Canvas(six);
         c.drawBitmap(CarMediaService.art(x, drive(), null), 0, 0, null);
         c.drawBitmap(CarMediaService.art(x, hot(), null), 655, 0, null);
-        c.drawBitmap(CarMediaService.art(x, drive(), CarTile.find(CarTile.pages, "temp")), 1310, 0, null);
+        c.drawBitmap(CarMediaService.art(x, drive(), CarTile.find(CarTile.pages, "vengine")), 1310, 0, null);
+        save("table", CarMediaService.art(x, drive(), CarTile.find(CarTile.pages, "lt1")));
         save("large", six);
         pages(KITT); save("page-Drive-kitt", page("Drive", drive(), true));
         save("large-kitt", CarMediaService.art(x, drive(), null));
@@ -154,7 +158,8 @@ public class CarScreenTest {
         CarState s = new CarState("{\"connected\":true,\"rpm\":null,\"speed\":null,\"trip\":null,\"gear\":null}");
         assertTrue(Float.isNaN(s.rpm)); assertTrue(Float.isNaN(s.speed));
         assertEquals("", s.gear); assertFalse(s.hasTrip);
-        assertEquals("– · – rpm", CarMediaService.lines(s, null)[0]);
+        assertEquals("–", CarMediaService.lines(s, null)[0]);
+        assertEquals("– rpm", CarMediaService.lines(s, null)[1]);
     }
 
     @Test
@@ -173,25 +178,40 @@ public class CarScreenTest {
         assertEquals("Loading", CarMediaService.items("Drive", drive()).get(0).getDescription().getTitle());
         pages(EMERALD);
         List<MediaItem> g = CarMediaService.items("Drive", drive());
-        assertEquals(9, g.size());
+        assertEquals(8, g.size());
         assertEquals("Speed", g.get(0).getDescription().getTitle());
-        assertEquals("68", g.get(0).getDescription().getIconUri().getQueryParameter("v"));
-        assertEquals("2,150", g.get(1).getDescription().getIconUri().getQueryParameter("v"));
         assertEquals("Warning", CarMediaService.items("Drive", hot()).get(0).getDescription().getSubtitle());
         assertEquals("Open OBD Dashboard on your phone", CarMediaService.items("Drive", null).get(0).getDescription().getTitle());
         assertTrue(CarMediaService.items("More", null).get(0).isBrowsable());
-        assertEquals("94 kPa", CarMediaService.items("live", drive()).get(0).getDescription().getSubtitle());
+        assertEquals("Fuel & Air, 1 of 2", CarMediaService.items("live", drive()).get(0).getDescription().getTitle());
         assertEquals("Nothing here yet", CarMediaService.items("coach", drive()).get(0).getDescription().getTitle());
+    }
+
+    /** The car reloads a whole list when anything in it changes, so other figures must not change the list. */
+    @Test
+    public void figuresDontChangeAList() throws Exception {
+        pages(EMERALD);
+        CarState a = drive(), b = new CarState("{" + BASE + "\"rpm\":3340,\"speed\":81,\"gear\":5,\"temp\":90,\"codes\":0,\"warn\":\"\"}");
+        String before = CarMediaService.text(CarMediaService.items("Drive", a)), look = CarTile.find(CarTile.pages, "vengine").look();
+        pages(EMERALD, "'v':'42'", "'v':'55'");       // engine load is only in the large view
+        CarTile.find(CarTile.pages, "vengine");
+        assertEquals(before, CarMediaService.text(CarMediaService.items("Drive", b)));
+        assertFalse(look.equals(CarTile.find(CarTile.pages, "vengine").look()));       // the large view does follow
+        assertFalse(before.equals(CarMediaService.text(CarMediaService.items("Drive", hot()))));
     }
 
     @Test
     public void largeView() throws Exception {
         pages(EMERALD);
-        assertEquals("68 km/h · 2,140 rpm", CarMediaService.lines(drive(), null)[0]);
+        assertEquals("68 km/h", CarMediaService.lines(drive(), null)[0]);
+        assertEquals("2,140 rpm · Gear 4", CarMediaService.lines(drive(), null)[1]);
+        assertEquals("Coolant 89 °C · Battery 14.4 V", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "vengine"))[0]);
+        assertEquals("Engine load 42% · Distance 18.6 km", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "vengine"))[1]);
+        assertEquals(4, CarMediaService.buttons(true).getCustomActions().size());
         assertEquals("Coolant 89 °C", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "temp"))[0]);
         assertEquals("68 km/h · 2,140 rpm", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "temp"))[2]);
         assertEquals("Engine is too hot. Stop safely and switch it off.", CarMediaService.lines(hot(), CarTile.find(CarTile.pages, "temp"))[0]);
-        assertEquals("rpm", CarMediaService.step("dial", 1));
+        assertEquals("vengine", CarMediaService.step("dial", 1));
         assertEquals("throttle", CarMediaService.step("dial", -1));
         assertEquals("car", CarMediaService.step("car", 1));         // folders are skipped
         assertEquals("dial", CarMediaService.step("gone", 1));

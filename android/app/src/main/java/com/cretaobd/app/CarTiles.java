@@ -40,13 +40,6 @@ public class CarTiles extends ContentProvider {
         if (!Float.isNaN(red)) b.appendQueryParameter("z", String.format(Locale.US, "%.2f", red));
         return b.build();
     }
-    static Uri speed(CarState s) {
-        return gauge(Float.isNaN(s.speed) ? 0 : s.speed / s.speedMax, Float.NaN, CarPainter.n(s.speed, 0, ""), "km/h", "", "drive");
-    }
-    static Uri rpm(CarState s) {
-        float r = Float.isNaN(s.rpm) ? 0 : Math.round(s.rpm / 50) * 50;
-        return gauge(r / s.rpmMax, s.redline / s.rpmMax, Float.isNaN(s.rpm) ? "–" : String.format(Locale.US, "%,d", (int) r), "rpm", r >= s.redline ? "bad" : "", "engine");
-    }
     /** Just a symbol. */
     static Uri glyph(String icon, String colour) { return address("glyph").appendQueryParameter("i", icon).appendQueryParameter("c", colour).build(); }
     private static Uri.Builder address(String kind) { return new Uri.Builder().scheme("content").authority(AUTHORITY).path(kind).appendQueryParameter("k", CarTile.theme); }
@@ -56,7 +49,7 @@ public class CarTiles extends ContentProvider {
         Canvas c = new Canvas(b);
         CarPainter p = new CarPainter(x, u.getQueryParameter("k"));
         if ("glyph".equals(u.getLastPathSegment())) p.glyph(c, size, s(u, "i"), s(u, "c"));
-        else p.tile(c, size, f(u, "p", Float.NaN), f(u, "z", 2), s(u, "v"), s(u, "u"), s(u, "c"), s(u, "i"));
+        else p.tile(c, size, f(u, "p", Float.NaN), f(u, "z", 2), s(u, "v"), s(u, "u"), s(u, "c"), s(u, "i"), "");
         return b;
     }
     static byte[] ready(Context x, Uri u) {

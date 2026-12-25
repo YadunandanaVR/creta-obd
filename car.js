@@ -28,8 +28,12 @@ function carReadings() {
       cost: tr.fuelL > 0.05 ? `${tr.currency}${Math.round(tr.fuelL * tr.price)}` : null} : null};
 }
 
-/* The pages of the car screen, as tiles (CarTile). k: speed, rpm, gauge (p = how full, z = where red starts), number, icon or folder.
- * i: symbol, g: heading, row: 1 = a full-width line instead of a picture tile. */
+/* The pages of the car screen, as tiles (CarTile). i: symbol, g: heading, row: 1 = a full-width line instead of a tile.
+ * k: what the large view shows: speed, gauge (p = how full, z = where red starts), number, icon, view (4 gauges) or table (3 lines).
+ * Android Auto reloads a whole list when anything in it changes, which shows as a blink. So t, s, i, c and v may only
+ * change in clear steps (hold). The figures that follow the car go in cells, which only the large view shows. */
+const heldAt = {};
+const hold = (id, x, step) => typeof x !== "number" || !isFinite(x) ? null : heldAt[id] != null && Math.abs(x - heldAt[id]) < step ? heldAt[id] : (heldAt[id] = x);
 const carTheme = () => {      // the phone's colours, as rrggbb-rrggbb-…
   const css = getComputedStyle(document.documentElement), x = document.createElement("canvas").getContext("2d");
   return ["bg", "panel", "line", "text", "muted", "ok", "warn", "bad"].map(n => { x.fillStyle = "#000"; x.fillStyle = css.getPropertyValue("--" + n).trim(); return x.fillStyle.slice(1); }).join("-");
@@ -44,32 +48,37 @@ function carPages() {
   const gauge = (id, t, i, s, x, u, lo, hi, n = 0, more = {}) => ({id, t, i, s, k: "gauge", v: num(x, n), u, p: typeof x === "number" ? +((x - lo) / (hi - lo)).toFixed(3) : 0, ...more});
   const number = (id, t, i, s, x, u, more = {}) => ({id, t, i, s, k: "number", v: String(x), u, ...more});
   const row = (id, lvl, t, s, g, i) => ({id, k: "icon", row: 1, t: short(t, 90), s: short(s), g, i: i || {ok: "ok", warn: "warn", bad: "bad"}[lvl] || "info", c: lvl === "mute" ? "" : lvl});
+  const line = x => ({...x, row: 1});
+  const steady = (s, other) => short(String(s ?? "").split(/(?<=[.!?]) /).filter(p => !/\d/.test(p)).join(" ")) || other;   // only the sentences without figures
   const folder = (id, t, s, i, items, c = "") => ({id, k: "folder", row: 1, t, s, i, c, items});
   const day = ms => new Date(ms).toLocaleDateString(undefined, {day: "numeric", month: "short"}), many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
   // ---- Drive
   const tp = tempPid(), temp = L(tp), hot = r.tempHot, top = hot + 18, load = L("04"), fuel = L("2F");
   const heat = temp == null ? ["", ""] : temp >= hot ? ["Too hot", "bad"] : temp >= hot - 7 ? ["Getting hot", "warn"] : temp >= r.tempWarm ? ["Normal", "ok"] : [run ? "Warming up" : "Cold", ""];
-  const volt = B.v == null ? ["", ""] : run ? (B.v >= 13.2 ? ["Charging", "ok"] : B.v >= 12.8 ? ["Light charge", "ok"] : ["Not charging", "bad"])
+  const volt = B.v == null ? ["", ""] : run ? (B.v >= 12.8 ? ["Charging", "ok"] : ["Not charging", "bad"])
     : B.pct >= 75 ? ["Good, engine off", "ok"] : B.pct >= 50 ? ["Fair, engine off", "warn"] : ["Low, engine off", "bad"];
-  const drive = [{id: "dial", k: "speed", t: "Speed", s: r.gear ? `Gear ${r.gear}` : run ? "Tap for the large view" : "Engine off", i: "drive"},
-    {id: "rpm", k: "rpm", t: "Engine speed", s: !run ? "Engine off" : L("0C") >= v.redline ? "Too high" : L("0D") > 5 ? "Running" : "Idling", i: "engine"},
-    gauge("temp", r.tempName, "temp", heat[0], temp, "°C", 0, top, 0, {z: +(hot / top).toFixed(3), c: heat[1]}),
-    gauge("volts", "Battery", "battery", volt[0], B.v, "V", 10, 16, 1, {c: volt[1]}),
-    gauge("now", "Mileage now", "leaf", r.kmplNow == null ? "Shows while driving" : r.kmplNow >= 15 ? "Economical" : "", r.kmplNow, "km/L", 0, 30, 1, {c: r.kmplNow >= 15 ? "ok" : ""})];
-  drive.push(tr ? number("tripkm", "This trip", "trips", many(Math.round(tr.durS / 60), "minute"), num(tr.distKm, 1), "km") : number("tripkm", "This trip", "trips", "Starts when you drive", "0.0", "km"));
-  if (fuel != null) drive.push(gauge("fuel", "Fuel", "fuel", fuel < 12 ? "Fill up soon" : "In the tank", fuel, "%", 0, 100, 0, {c: fuel < 12 ? "warn" : ""}));
-  if (load != null) drive.push(gauge("load", "Engine load", "engine", load > 80 ? "Working hard" : load > 40 ? "Medium" : "Light", load, "%", 0, 100));
-  if (L("11") != null) drive.push(gauge("throttle", "Throttle", "pedal", "Accelerator", L("11"), "%", 0, 100));
-  if (tp !== "0F" && L("0F") != null) drive.push(gauge("air", "Intake air", "air", "Into the engine", L("0F"), "°C", -10, 80));
-  if (L("46") != null) drive.push(gauge("out", "Outside", "sun", "Air temperature", L("46"), "°C", -10, 55));
+  const gTemp = gauge("temp", r.tempName, "temp", heat[0] || "Tap to see it live", temp, "°C", 0, top, 0, {z: +(hot / top).toFixed(3), c: heat[1]});
+  const gVolt = gauge("volts", "Battery", "battery", volt[0], B.v, "V", 10, 16, 1, {c: volt[1]});
+  const gNow = gauge("now", "Mileage now", "leaf", "Tap to see it live", r.kmplNow, "km/L", 0, 30, 1);
+  const gLoad = gauge("load", "Engine load", "engine", "Tap to see it live", load, "%", 0, 100), gThr = gauge("throttle", "Throttle", "pedal", "Tap to see it live", L("11"), "%", 0, 100);
+  const km = number("vkm", "Distance", "trips", "", num(tr?.distKm ?? 0, 1), "km"), min = number("vmin", "Time", "clock", "", Math.round((tr?.durS || 0) / 60), "min");
+  const cost = number("vcost", "Fuel cost", "fuel", "", tr?.fuelL > 0.05 ? `${cur}${Math.round(tr.fuelL * tr.price)}` : "–", ""), avg = gauge("vavg", "Average", "leaf", "", tr?.fuelL > 0.05 ? tr.distKm / tr.fuelL : null, "km/L", 0, 30, 1);
+  // a card for the list with a figure that only moves in steps, and the live gauge behind it
+  const card = (live, x, step, lo, hi, n) => { const h = hold(live.id, x, step); return {...live, v: num(h, n), p: h == null ? 0 : +((h - lo) / (hi - lo)).toFixed(3), cells: [live]}; };
+  const drive = [{id: "dial", k: "speed", t: "Speed", s: "Speed and revs", i: "drive"}, card(gTemp, temp, 5, 0, top, 0), card(gVolt, B.v, 0.5, 10, 16, 1),
+    {id: "vengine", k: "view", t: "Engine", s: "Four gauges", i: "engine", cells: [gTemp, gVolt, gLoad, gThr]},
+    {id: "vtrip", k: "view", t: "Trip", s: "Mileage and cost", i: "trips", cells: [km, cost, gNow, avg]}];
+  if (fuel != null) drive.push(card(gauge("fuel", "Fuel", "fuel", fuel < 12 ? "Fill up soon" : "Enough in the tank", fuel, "%", 0, 100, 0, {c: fuel < 12 ? "warn" : ""}), fuel, 5, 0, 100, 0));
+  if (tp !== "0F" && L("0F") != null) drive.push(card(gauge("air", "Intake air", "air", "Into the engine", L("0F"), "°C", -10, 80), L("0F"), 6, -10, 80, 0));
+  if (L("46") != null) drive.push(card(gauge("out", "Outside", "sun", "Air temperature", L("46"), "°C", -10, 55), L("46"), 3, -10, 55, 0));
 
   // ---- Health: what needs attention first
   const all = [...new Set([...(d.stored || []), ...(d.pending || []), ...(d.permanent || [])])], checks = [];
   if (S.readiness?.mil) checks.push(["mil", "bad", "Check-engine light is on", "See Health on the phone when parked", "engine"]);
   all.forEach(c => { const i = dtcInfo(c); checks.push(["dtc" + c, SEV[i.sev][0], `${c}: ${i.d}`, `${SEV[i.sev][1]}. ${i.cause[0] || ""}`]); });
   if (d.updated && !all.length) checks.push(["dtc", "ok", "No trouble codes", "Nothing stored, pending or permanent"]);
-  if (S.connected) healthList().forEach((h, i) => checks.push(["chk" + i, h.lvl, h.t, h.d]));
+  if (S.connected) healthList().forEach(h => { if (h.t !== "Idle speed") checks.push(["chk" + h.t, h.lvl, h.t, steady(h.d, h.lvl === "ok" ? "Normal" : "See the phone for details")]); });   // "Idle speed" comes and goes at every stop
   const cyl = d.updated ? window.HOOD?.cylHealth?.() : null;
   if (cyl) {
     const off = cyl.cyl.filter(c => c.lvl !== "ok");
@@ -79,20 +88,23 @@ function carPages() {
   }
   const look = checks.filter(c => c[1] === "bad" || c[1] === "warn").sort((a, b) => (a[1] === "warn") - (b[1] === "warn"));
   const health = look.map(([id, l, t, s, i]) => row(id, l, t, s, "Needs attention", i));
-  if (B.pct != null) health.push(gauge("soc", "Battery charge", "battery", "With the engine off", B.pct, "%", 0, 100, 0, {g: "Tests", c: B.pct >= 75 ? "ok" : B.pct >= 50 ? "warn" : "bad"}));
+  if (B.pct != null) health.push(line(gauge("soc", "Battery charge", "battery", "With the engine off", B.pct, "%", 0, 100, 0, {g: "Tests", c: B.pct >= 75 ? "ok" : B.pct >= 50 ? "warn" : "bad"})));
+
   const bt = (S.bat_tests || []).at(-1);
-  if (bt?.score != null) health.push(gauge("soh", "Battery health", "battery", bt.verdict, bt.score, "/100", 0, 100, 0, {g: "Tests", c: bt.verdict === "Good" ? "ok" : bt.verdict === "Fair" ? "warn" : "bad"}));
+  if (bt?.score != null) health.push(line(gauge("soh", "Battery health", "battery", bt.verdict, bt.score, "/100", 0, 100, 0, {g: "Tests", c: bt.verdict === "Good" ? "ok" : bt.verdict === "Fair" ? "warn" : "bad"})));
+
   const mon = S.readiness?.monitors || [], ready = mon.filter(m => m.ready).length;
-  if (mon.length) health.push(gauge("mon", "Self-tests", "test", ready === mon.length ? "All finished" : "Still running", ready, `of ${mon.length}`, 0, mon.length, 0, {g: "Tests", c: ready === mon.length ? "ok" : "warn"}));
-  if (cyl?.sd != null) health.push(number("idle", "Idle smoothness", "engine", cyl.sd < 15 ? "Smooth" : cyl.sd < 40 ? "Slightly uneven" : "Rough", "±" + num(cyl.sd), "rpm", {g: "Tests", c: cyl.sd < 15 ? "ok" : cyl.sd < 40 ? "warn" : "bad"}));
+  if (mon.length) health.push(line(gauge("mon", "Self-tests", "test", ready === mon.length ? "All finished" : "Still running", ready, `of ${mon.length}`, 0, mon.length, 0, {g: "Tests", c: ready === mon.length ? "ok" : "warn"})));
+
+  if (cyl?.sd != null) health.push(line(number("idle", "Idle smoothness", "engine", cyl.sd < 15 ? "Smooth" : cyl.sd < 40 ? "Slightly uneven" : "Rough", "±" + num(cyl.sd), "rpm", {g: "Tests", c: cyl.sd < 15 ? "ok" : cyl.sd < 40 ? "warn" : "bad"})));
+
   checks.filter(c => !look.includes(c)).forEach(([id, l, t, s, i]) => health.push(row(id, l, t, s, "All good", i)));
 
   // ---- Trips
   const trips = [], past = (T?.tripsFor?.(v.id) || []).filter(s => s.distKm >= 0.1), score = tr && st && tr.distKm > 0.5 ? window.COACH.scoreOf(st.counts, tr.distKm) : null, now = {g: "This trip"};
   if (tr) {
-    trips.push(number("tkm", "Distance", "trips", "So far", num(tr.distKm, 1), "km", now), number("tmin", "Time", "clock", "On the road", Math.round(tr.durS / 60), "min", now));
-    if (tr.fuelL > 0.05) trips.push(gauge("tavg", "Average", "leaf", `${num(tr.fuelL, 1)} L used`, tr.distKm / tr.fuelL, "km/L", 0, 30, 1, now), number("tcost", "Fuel cost", "fuel", "Estimated", `${cur}${Math.round(tr.fuelL * tr.price)}`, "", now));
-    if (score != null) trips.push(gauge("tscore", "Driving", "score", window.COACH.gradeOf(score)[0], score, "/100", 0, 100, 0, {...now, c: window.COACH.gradeOf(score)[1]}));
+    trips.push(line({id: "tlive", k: "view", t: "This trip, live", s: "Distance, time, average and cost", i: "trips", cells: [km, min, avg, cost], ...now}));
+    if (score != null) trips.push(line(gauge("tscore", "Driving score", "score", window.COACH.gradeOf(score)[0], score, "/100", 0, 100, 0, {...now, c: window.COACH.gradeOf(score)[1]})));
   }
   const today = new Date(), month = past.filter(s => { const x = new Date(s.start); return x.getMonth() === today.getMonth() && x.getFullYear() === today.getFullYear(); }), sum = k => month.reduce((a, s) => a + (s[k] || 0), 0);
   if (month.length) trips.push(row("month", "mute", `${num(sum("distKm"))} km in ${many(month.length, "trip")}`, sum("cost") ? `${cur}${Math.round(sum("cost"))} of fuel` : "", "This month", "calendar"));
@@ -102,19 +114,22 @@ function carPages() {
 
   // ---- More: every live reading, the driving coach and the alerts
   const by = {}; Object.entries(live).forEach(([p, x]) => { if (x?.value != null && p !== "01" && p !== "41") (by[x.group || "Other"] ||= []).push([p, x]); });
-  const readings = [...GROUP_ORDER, ...Object.keys(by).filter(g => !GROUP_ORDER.includes(g))].filter(g => by[g]).flatMap(g => by[g].map(([p, x]) =>
-    row("l" + p, "mute", x.name, typeof x.value === "number" ? `${Number.isInteger(x.value) ? x.value : x.value.toFixed(x.unit === "V" || x.unit === "λ" ? 2 : 1)} ${x.unit || ""}`.trim() : x.value, g, CAR_GROUP_ICON[g])));
-  (window.HIDDEN?.customs?.() || []).forEach((c, i) => { const x = window.HIDDEN.customVals?.[i]?.v; if (x != null) readings.push(row("c" + i, "mute", c.name || c.req, `${x} ${c.unit || ""}`, "Your own readings")); });
+  const readings = [...GROUP_ORDER, ...Object.keys(by).filter(g => !GROUP_ORDER.includes(g))].filter(g => by[g]).flatMap(g => by[g].map(([p, x]) => ({g, i: CAR_GROUP_ICON[g] || "info", t: x.name.replace(/ \(.*\)$/, ""),
+    v: typeof x.value === "number" ? (Number.isInteger(x.value) ? String(x.value) : x.value.toFixed(x.unit === "V" || x.unit === "λ" ? 2 : 1)) : String(x.value), u: x.unit || ""})));
+  (window.HIDDEN?.customs?.() || []).forEach((c, i) => { const x = window.HIDDEN.customVals?.[i]?.v; if (x != null) readings.push({g: "Your own readings", i: "list", t: c.name || c.req, v: String(x), u: c.unit || ""}); });
+  const tables = [];
+  for (const g of new Set(readings.map(x => x.g))) { const all = readings.filter(x => x.g === g), n = Math.ceil(all.length / 3);
+    for (let i = 0; i < n; i++) tables.push({id: `lt${g}${i}`, k: "table", row: 1, t: n > 1 ? `${g}, ${i + 1} of ${n}` : g, s: short(all.slice(i * 3, i * 3 + 3).map(x => x.t).join(", ").slice(0, 60)), i: all[0].i, cells: all.slice(i * 3, i * 3 + 3)}); }
   const coach = [], EV = window.COACH?.EV || {}, scores = past.filter(s => s.drive != null).slice(0, 12), grade = window.COACH?.gradeOf;
-  if (score != null) coach.push(gauge("cscore", "This trip", "score", grade(score)[0], score, "/100", 0, 100, 0, {g: "Score", c: grade(score)[1]}));
-  if (scores.length) { const a = Math.round(scores.reduce((x, s) => x + s.drive, 0) / scores.length); coach.push(gauge("cavg", "Average", "score", `Last ${many(scores.length, "trip")}`, a, "/100", 0, 100, 0, {g: "Score", c: grade(a)[1]})); }
-  Object.entries(st?.counts || {}).sort((a, b) => EV[b[0]][1] * b[1] - EV[a[0]][1] * a[1]).forEach(([k, n]) => coach.push(row("ev" + k, "warn", `${EV[k][0]}, ${many(n, "time")}`, EV[k][2], "To improve", "coach")));
+  if (score != null) coach.push(line(gauge("cscore", "This trip", "score", grade(score)[0], score, "/100", 0, 100, 0, {g: "Score", c: grade(score)[1]})));
+  if (scores.length) { const a = Math.round(scores.reduce((x, s) => x + s.drive, 0) / scores.length); coach.push(line(gauge("cavg", "Average", "score", `Last ${many(scores.length, "trip")}`, a, "/100", 0, 100, 0, {g: "Score", c: grade(a)[1]}))); }
+  Object.entries(st?.counts || {}).sort((a, b) => EV[b[0]][1] * b[1] - EV[a[0]][1] * a[1]).forEach(([k]) => coach.push(row("ev" + k, "warn", EV[k][0], EV[k][2], "To improve", "coach")));
   if (tr && st && !Object.keys(st.counts).length) coach.push(row("evok", "ok", "Smooth driving", "Nothing to improve on this trip", "This trip"));
   if (!coach.length) coach.push(row("evno", "mute", "Your score appears after a drive", "It looks at clutch, gears, throttle and braking.", "", "coach"));
   const al = alertCfg(), alerts = ALERT_DEFS.map(a => { const c = al[a.id], hit = c.on && a.id !== "dtc" && S.connected && a.test(c.lim);
-    return row("al" + a.id, hit ? "bad" : c.on ? "ok" : "mute", a.name, hit || (c.on ? `Watching${a.unit && c.lim ? `, limit ${c.lim} ${a.unit}` : ""}` : "Off. You can switch it on from the phone."), hit ? "Now" : "Alerts", hit ? "warn" : "bell"); })
+    return row("al" + a.id, hit ? "bad" : c.on ? "ok" : "mute", a.name, hit ? "Happening now" : (c.on ? `Watching${a.unit && c.lim ? `, limit ${c.lim} ${a.unit}` : ""}` : "Off. You can switch it on from the phone."), hit ? "Now" : "Alerts", hit ? "warn" : "bell"); })
     .sort((a, b) => (b.c === "bad") - (a.c === "bad")), hits = alerts.filter(a => a.c === "bad").length;
-  const more = [folder("live", "All live data", many(readings.length, "reading"), "list", readings), folder("coach", "Driving coach", score != null ? `This trip: ${score}/100` : "Your score and tips", "coach", coach),
+  const more = [folder("live", "All live data", "Every reading, live", "list", tables), folder("coach", "Driving coach", "Your score and tips", "coach", coach),
     folder("alerts", "Alerts", hits ? many(hits, "warning") : "Nothing to report", "bell", alerts, hits ? "bad" : ""), row("car", "mute", vehName(), S.connected ? `Connected${ENGINE?.demo ? " (demo)" : ""}` : "Not connected", "", "car")];
   return [["Drive", drive], ["Health", health], ["Trips", trips], ["More", more]].map(([id, items]) => ({id, t: id, k: "folder", items}));
 }

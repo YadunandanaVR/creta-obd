@@ -131,9 +131,9 @@ The Android app shows the dashboard on the car display, **also while driving**, 
 | **Trips** | The current trip with cost and driving score, this month, and your last trips |
 | **More** | All live data, driving coach, alerts |
 
-Tap a tile to see it large: speed opens a full instrument with revs, gear, coolant, battery and mileage. **Next** and **previous** go through the tiles. Overheating, a check-engine light and a battery that isn't charging come first, with a red frame.
+Tap a tile to see it live. The buttons under it switch between speed, engine and trip; the arrow (or next and previous on the steering wheel) goes through the readings. Overheating, a check-engine light and a battery that isn't charging come first, with a red frame.
 
-The large view follows the car about twice a second, the tiles every second or two: Android Auto fetches a page of tiles as a whole. On CAN cars the app asks for up to six readings in one request, which makes all live data quicker; a car or adapter that can't do that is asked one by one.
+The live view follows the car about twice a second. Tiles change in clear steps only (coolant every 5 °C, for example), because Android Auto reloads the whole page of tiles for any change. The live view sits inside Android Auto's media player: that is the only kind of app it allows while driving without Google Play. On CAN cars the app asks for up to six readings in one request, which makes all live data quicker; a car or adapter that can't do that is asked one by one.
 
 The car screen only shows readings. Clearing codes, scans, tests, settings, exports and the 3D car stay on the phone.
 

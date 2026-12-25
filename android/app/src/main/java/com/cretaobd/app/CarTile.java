@@ -16,13 +16,12 @@ final class CarTile {
     /** The phone's theme: background, panel, track, text, muted, ok, warn, bad. Empty = the car screen's own. */
     static volatile String theme = "";
 
-    static final CarTile NONE = new CarTile(new JSONObject(), DEEP);
-
-    final String id, title, sub, kind, value, unit, colour;     // kind: speed, rpm, gauge, number, icon or folder
+    final String id, title, sub, kind, value, unit, colour;     // kind: speed, gauge, number, icon, folder, view or table
     final String icon, group;                                   // group: the heading it stands under
     final boolean row;                                          // a full-width line instead of a picture tile
     final float part, red;                                      // 0 to 1; NaN = none
     final List<CarTile> items;
+    final List<CarTile> cells;                                  // the live figures of the large view: of a view (gauges), a table (lines), or one gauge
 
     private CarTile(JSONObject o, int depth) {
         id = o.optString("id"); title = o.optString("t"); sub = o.optString("s"); kind = o.optString("k", "number");
@@ -30,6 +29,7 @@ final class CarTile {
         icon = o.optString("i"); group = o.optString("g"); row = o.optInt("row") == 1;
         part = (float) o.optDouble("p"); red = (float) o.optDouble("z");
         items = depth < DEEP ? list(o.optJSONArray("items"), depth + 1) : Collections.emptyList();
+        cells = depth < DEEP ? list(o.optJSONArray("cells"), depth + 1) : Collections.emptyList();
     }
 
     static List<CarTile> list(JSONArray a, int depth) {
@@ -46,7 +46,16 @@ final class CarTile {
     }
 
     /** For the large view, where the title stands alone. */
-    String headline() { return row || value.isEmpty() || "icon".equals(kind) ? title : title + " " + value + ("%".equals(unit) || "×".equals(unit) ? "" : " ") + unit; }
+    String headline() { return value.isEmpty() || "icon".equals(kind) || folder() ? title : title + " " + shown(); }
+    String shown() { return value + (unit.isEmpty() || "%".equals(unit) ? "" : " ") + unit; }
+    /** Everything the large picture shows. */
+    String look() {
+        StringBuilder b = new StringBuilder(kind).append(title).append(value).append(unit).append(colour).append(icon).append(part);
+        for (CarTile c : cells) b.append('/').append(c.look());
+        return b.toString();
+    }
+    /** Shown as a symbol in a list, because its figures change all the time. */
+    boolean symbol() { return "speed".equals(kind) || "view".equals(kind) || "table".equals(kind); }
     boolean folder() { return "folder".equals(kind); }
 
     /** The page or folder with this id, or the tile. */

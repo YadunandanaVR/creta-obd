@@ -42,8 +42,7 @@ final class CarState {
 
     /** Everything the large picture shows, rounded as it is drawn. */
     String look() {
-        return Math.round(speed) + "/" + Math.round(rpm / 20) + "/" + Math.round(temp) + "/" + Math.round(volts * 10) + "/" + Math.round(kmplNow * 10) + "/" + Math.round(tripKm * 10)
-                + "/" + gear + "/" + warn + CarTile.theme;
+        return Math.round(speed) + "/" + Math.round(rpm / 20) + "/" + (rpm >= redline) + "/" + !warn.isEmpty() + "/";
     }
 
     static CarState fresh() {
