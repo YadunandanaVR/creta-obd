@@ -31,7 +31,8 @@ function carReadings() {
 /* The pages of the car screen, as tiles (CarTile). i: symbol, g: heading, row: 1 = a full-width line instead of a tile.
  * k: what the large view shows: speed, gauge (p = how full, z = where red starts), number, icon, view (4 gauges) or table (3 lines).
  * Android Auto reloads a whole list when anything in it changes, which shows as a blink. So t, s, i, c and v may only
- * change in clear steps (hold). The figures that follow the car go in cells, which only the large view shows. */
+ * change in clear steps (hold). The figures that follow the car go in cells, which the large view shows as text. Its picture shows pics, which move in
+ * steps too: Android Auto puts a blurred copy of the picture behind everything, so each new one flickers. */
 const heldAt = {};
 const hold = (id, x, step) => typeof x !== "number" || !isFinite(x) ? null : heldAt[id] != null && Math.abs(x - heldAt[id]) < step ? heldAt[id] : (heldAt[id] = x);
 const carTheme = () => {      // the phone's colours, as rrggbb-rrggbb-…
@@ -64,14 +65,23 @@ function carPages() {
   const gLoad = gauge("load", "Engine load", "engine", "Tap to see it live", load, "%", 0, 100), gThr = gauge("throttle", "Throttle", "pedal", "Tap to see it live", L("11"), "%", 0, 100);
   const km = number("vkm", "Distance", "trips", "", num(tr?.distKm ?? 0, 1), "km"), min = number("vmin", "Time", "clock", "", Math.round((tr?.durS || 0) / 60), "min");
   const cost = number("vcost", "Fuel cost", "fuel", "", tr?.fuelL > 0.05 ? `${cur}${Math.round(tr.fuelL * tr.price)}` : "–", ""), avg = gauge("vavg", "Average", "leaf", "", tr?.fuelL > 0.05 ? tr.distKm / tr.fuelL : null, "km/L", 0, 30, 1);
-  // a card for the list with a figure that only moves in steps, and the live gauge behind it
-  const card = (live, x, step, lo, hi, n) => { const h = hold(live.id, x, step); return {...live, v: num(h, n), p: h == null ? 0 : +((h - lo) / (hi - lo)).toFixed(3), cells: [live]}; };
-  const drive = [{id: "dial", k: "speed", t: "Speed", s: "Speed and revs", i: "drive"}, card(gTemp, temp, 5, 0, top, 0), card(gVolt, B.v, 0.5, 10, 16, 1),
-    {id: "vengine", k: "view", t: "Engine", s: "Four gauges", i: "engine", cells: [gTemp, gVolt, gLoad, gThr]},
-    {id: "vtrip", k: "view", t: "Trip", s: "Mileage and cost", i: "trips", cells: [km, cost, gNow, avg]}];
-  if (fuel != null) drive.push(card(gauge("fuel", "Fuel", "fuel", fuel < 12 ? "Fill up soon" : "Enough in the tank", fuel, "%", 0, 100, 0, {c: fuel < 12 ? "warn" : ""}), fuel, 5, 0, 100, 0));
-  if (tp !== "0F" && L("0F") != null) drive.push(card(gauge("air", "Intake air", "air", "Into the engine", L("0F"), "°C", -10, 80), L("0F"), 6, -10, 80, 0));
-  if (L("46") != null) drive.push(card(gauge("out", "Outside", "sun", "Air temperature", L("46"), "°C", -10, 55), L("46"), 3, -10, 55, 0));
+  // gauges that only move in steps, for the cards and the pictures
+  const still = (live, x, step, lo, hi, n) => { const h = hold(live.id, x, step); return {...live, v: num(h, n), p: h == null ? 0 : +((h - lo) / (hi - lo)).toFixed(3)}; };
+  const kmNow = tr?.distKm ?? 0, money = tr?.fuelL > 0.05 ? tr.fuelL * tr.price : null, mean = tr?.fuelL > 0.05 ? tr.distKm / tr.fuelL : null;
+  const pTemp = still(gTemp, temp, 5, 0, top, 0), pVolt = still(gVolt, B.v, 0.5, 10, 16, 1);
+  const pKm = {...km, v: String(Math.floor(kmNow))}, pMin = {...min, v: String(Math.floor((tr?.durS || 0) / 300) * 5)};
+  const pCost = {...cost, v: money == null ? "–" : `${cur}${Math.floor(money / 10) * 10}`}, pAvg = still(avg, mean, 1, 0, 30, 0);
+  const gFuel = gauge("fuel", "Fuel", "fuel", fuel < 12 ? "Fill up soon" : "Enough in the tank", fuel, "%", 0, 100, 0, {c: fuel != null && fuel < 12 ? "warn" : ""}), pFuel = still(gFuel, fuel, 5, 0, 100, 0);
+  const gAir = gauge("air", "Intake air", "air", "Into the engine", L("0F"), "°C", -10, 80), pAir = still(gAir, L("0F"), 6, -10, 80, 0);
+  const gOut = gauge("out", "Outside", "sun", "Air temperature", L("46"), "°C", -10, 55), pOut = still(gOut, L("46"), 3, -10, 55, 0);
+  const has = (...a) => a.filter(x => x.v !== "–").slice(0, 4);
+  const drive = [{id: "dial", k: "speed", t: "Speed", s: "Speed and revs", i: "drive", pics: has(pTemp, pVolt, fuel != null ? pFuel : pAvg, pKm)}, {...pTemp, cells: [gTemp]}, {...pVolt, cells: [gVolt]},
+    {id: "vengine", k: "view", t: "Engine", s: "Heat, battery, load", i: "engine", cells: [gTemp, gVolt, gLoad, gThr], pics: has(pTemp, pVolt, ...(tp !== "0F" ? [pAir] : []), pOut, pFuel)},
+    {id: "vtrip", k: "view", t: "Trip", s: "Mileage and cost", i: "trips", cells: [km, cost, gNow, avg], pics: [pKm, pMin, pAvg, pCost]}];
+  if (fuel != null) drive.push({...pFuel, cells: [gFuel]});
+  if (tp !== "0F" && L("0F") != null) drive.push({...pAir, cells: [gAir]});
+  if (L("46") != null) drive.push({...pOut, cells: [gOut]});
+  drive.push({id: "vdial", k: "speed", t: "Moving dial", s: "Screen may flicker", i: "drive"});
 
   // ---- Health: what needs attention first
   const all = [...new Set([...(d.stored || []), ...(d.pending || []), ...(d.permanent || [])])], checks = [];
@@ -103,7 +113,7 @@ function carPages() {
   // ---- Trips
   const trips = [], past = (T?.tripsFor?.(v.id) || []).filter(s => s.distKm >= 0.1), score = tr && st && tr.distKm > 0.5 ? window.COACH.scoreOf(st.counts, tr.distKm) : null, now = {g: "This trip"};
   if (tr) {
-    trips.push(line({id: "tlive", k: "view", t: "This trip, live", s: "Distance, time, average and cost", i: "trips", cells: [km, min, avg, cost], ...now}));
+    trips.push(line({id: "tlive", k: "view", t: "This trip, live", s: "Distance, time, average and cost", i: "trips", cells: [km, min, avg, cost], pics: [pKm, pMin, pAvg, pCost], ...now}));
     if (score != null) trips.push(line(gauge("tscore", "Driving score", "score", window.COACH.gradeOf(score)[0], score, "/100", 0, 100, 0, {...now, c: window.COACH.gradeOf(score)[1]})));
   }
   const today = new Date(), month = past.filter(s => { const x = new Date(s.start); return x.getMonth() === today.getMonth() && x.getFullYear() === today.getFullYear(); }), sum = k => month.reduce((a, s) => a + (s[k] || 0), 0);

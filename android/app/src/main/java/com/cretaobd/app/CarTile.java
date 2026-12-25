@@ -23,6 +23,8 @@ final class CarTile {
     final List<CarTile> items;
     final List<CarTile> cells;                                  // the live figures of the large view: of a view (gauges), a table (lines), or one gauge
 
+    final List<CarTile> pics;                                   // the gauges on its picture, which only move in steps
+
     private CarTile(JSONObject o, int depth) {
         id = o.optString("id"); title = o.optString("t"); sub = o.optString("s"); kind = o.optString("k", "number");
         value = o.optString("v"); unit = o.optString("u"); colour = o.optString("c");
@@ -30,6 +32,7 @@ final class CarTile {
         part = (float) o.optDouble("p"); red = (float) o.optDouble("z");
         items = depth < DEEP ? list(o.optJSONArray("items"), depth + 1) : Collections.emptyList();
         cells = depth < DEEP ? list(o.optJSONArray("cells"), depth + 1) : Collections.emptyList();
+        pics = depth < DEEP ? list(o.optJSONArray("pics"), depth + 1) : Collections.emptyList();
     }
 
     static List<CarTile> list(JSONArray a, int depth) {
@@ -48,12 +51,6 @@ final class CarTile {
     /** For the large view, where the title stands alone. */
     String headline() { return value.isEmpty() || "icon".equals(kind) || folder() ? title : title + " " + shown(); }
     String shown() { return value + (unit.isEmpty() || "%".equals(unit) ? "" : " ") + unit; }
-    /** Everything the large picture shows. */
-    String look() {
-        StringBuilder b = new StringBuilder(kind).append(title).append(value).append(unit).append(colour).append(icon).append(part);
-        for (CarTile c : cells) b.append('/').append(c.look());
-        return b.toString();
-    }
     /** Shown as a symbol in a list, because its figures change all the time. */
     boolean symbol() { return "speed".equals(kind) || "view".equals(kind) || "table".equals(kind); }
     boolean folder() { return "folder".equals(kind); }

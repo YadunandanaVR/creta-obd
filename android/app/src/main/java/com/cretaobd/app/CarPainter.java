@@ -8,6 +8,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.net.Uri;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -74,34 +75,18 @@ final class CarPainter {
         sign(c, icon, m, m, size * 0.42f, name.isEmpty() ? text : col);
     }
 
-    /** Up to four live gauges on one picture. */
-    void view(Canvas c, float size, List<CarTile> cells) {
-        c.drawColor(dark ? blend(bg, Color.BLACK, 0.55f) : track);
-        float gap = size * 0.012f, s = (size - gap * 3) / 2;
-        for (int i = 0; i < cells.size() && i < 4; i++) {
-            CarTile t = cells.get(i);
+    /** Up to four gauges on one picture, each given as its own address. */
+    void view(Canvas c, float size, List<String> gauges, boolean alarm) {
+        c.drawColor(alarm ? bad : dark ? blend(bg, Color.BLACK, 0.55f) : track);
+        float edge = size * (alarm ? 0.03f : 0.012f), gap = size * 0.012f, s = (size - gap - edge * 2) / 2;
+        for (int i = 0; i < gauges.size() && i < 4; i++) {
             c.save();
-            c.translate(gap + i % 2 * (s + gap), gap + i / 2 * (s + gap));
+            c.translate(edge + i % 2 * (s + gap), edge + i / 2 * (s + gap));
             Path clip = new Path();
             clip.addRoundRect(0, 0, s, s, s * 0.07f, s * 0.07f, Path.Direction.CW);
             c.clipPath(clip);
-            tile(c, s, t.part, Float.isNaN(t.red) ? 2 : t.red, t.value, t.unit, t.colour, t.icon, t.title);
+            CarTiles.gauge(this, c, s, Uri.parse(gauges.get(i)));
             c.restore();
-        }
-    }
-
-    /** Up to three live readings, large enough for the car's small picture. */
-    void table(Canvas c, float size, String title, List<CarTile> cells) {
-        base(c, size, size, muted, size * 0.5f);
-        fit(c, title, size / 2, size * 0.085f, size * 0.06f, size * 0.9f, muted, txt);
-        float h = size * 0.273f, m = size * 0.03f;
-        for (int i = 0; i < cells.size() && i < 3; i++) {
-            CarTile t = cells.get(i);
-            float y = size * 0.155f + i * h;
-            p.setStyle(Paint.Style.FILL); p.setColor(alpha(track, dark ? 0.45f : 0.55f));
-            c.drawRoundRect(m, y, size - m, y + h * 0.92f, h * 0.16f, h * 0.16f, p);
-            left(c, t.title, size * 0.075f, y + h * 0.25f, size * 0.068f, size * 0.85f, muted, txt);
-            left(c, t.shown(), size * 0.075f, y + h * 0.64f, size * 0.125f, size * 0.85f, text, num);
         }
     }
 
@@ -220,17 +205,6 @@ final class CarPainter {
         p.setTypeface(f); p.setTextSize(size);
         float w = p.measureText(t);
         put(c, t, x, y, w > max ? size * max / w : size, color, f);
-    }
-
-    private void left(Canvas c, String t, float x, float y, float size, float max, int color, Typeface f) {
-        p.setStyle(Paint.Style.FILL); p.setTypeface(f); p.setTextSize(size); p.setColor(color);
-        float w = p.measureText(t);
-        if (w > max) p.setTextSize(size * Math.max(0.7f, max / w));
-        if (p.measureText(t) > max) t = t.substring(0, p.breakText(t, true, max - p.measureText("…"), null)).trim() + "…";
-        p.setTextAlign(Paint.Align.LEFT);
-        android.graphics.Rect b = new android.graphics.Rect();
-        p.getTextBounds("0", 0, 1, b);
-        c.drawText(t, x, y - b.exactCenterY(), p);
     }
 
     private static int alpha(int c, float a) { return (c & 0xffffff) | Math.round(a * 255) << 24; }

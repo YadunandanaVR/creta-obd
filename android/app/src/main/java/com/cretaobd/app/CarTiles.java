@@ -15,6 +15,7 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -40,6 +41,15 @@ public class CarTiles extends ContentProvider {
         if (!Float.isNaN(red)) b.appendQueryParameter("z", String.format(Locale.US, "%.2f", red));
         return b.build();
     }
+    /** Up to four gauges in one picture, with a red frame for a warning. */
+    static Uri view(List<CarTile> cells, boolean alarm) {
+        Uri.Builder b = address("view").appendQueryParameter("a", alarm ? "1" : "");
+        for (int i = 0; i < cells.size() && i < 4; i++) {
+            CarTile t = cells.get(i);
+            b.appendQueryParameter("g", gauge(t.part, t.red, t.value, t.unit, t.colour, t.icon).buildUpon().appendQueryParameter("t", t.title).build().toString());
+        }
+        return b.build();
+    }
     /** Just a symbol. */
     static Uri glyph(String icon, String colour) { return address("glyph").appendQueryParameter("i", icon).appendQueryParameter("c", colour).build(); }
     private static Uri.Builder address(String kind) { return new Uri.Builder().scheme("content").authority(AUTHORITY).path(kind).appendQueryParameter("k", CarTile.theme); }
@@ -49,15 +59,19 @@ public class CarTiles extends ContentProvider {
         Canvas c = new Canvas(b);
         CarPainter p = new CarPainter(x, u.getQueryParameter("k"));
         if ("glyph".equals(u.getLastPathSegment())) p.glyph(c, size, s(u, "i"), s(u, "c"));
-        else p.tile(c, size, f(u, "p", Float.NaN), f(u, "z", 2), s(u, "v"), s(u, "u"), s(u, "c"), s(u, "i"), "");
+        else if ("view".equals(u.getLastPathSegment())) p.view(c, size, u.getQueryParameters("g"), !s(u, "a").isEmpty());
+        else gauge(p, c, size, u);
         return b;
+    }
+    static void gauge(CarPainter p, Canvas c, float size, Uri u) {
+        p.tile(c, size, f(u, "p", Float.NaN), f(u, "z", 2), s(u, "v"), s(u, "u"), s(u, "c"), s(u, "i"), s(u, "t"));
     }
     static byte[] ready(Context x, Uri u) {
         String k = u.toString();
         byte[] d = READY.get(k);
         if (d == null) {
             ByteArrayOutputStream o = new ByteArrayOutputStream(24000);
-            Bitmap b = draw(x, u, SIZE);
+            Bitmap b = draw(x, u, "view".equals(u.getLastPathSegment()) ? SIZE * 2 : SIZE);
             b.compress(Bitmap.CompressFormat.JPEG, 94, o);
             b.recycle();
             READY.put(k, d = o.toByteArray());

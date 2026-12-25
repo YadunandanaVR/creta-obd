@@ -133,7 +133,7 @@ The Android app shows the dashboard on the car display, **also while driving**, 
 
 Tap a tile to see it live. The buttons under it switch between speed, engine and trip; the arrow (or next and previous on the steering wheel) goes through the readings. Overheating, a check-engine light and a battery that isn't charging come first, with a red frame.
 
-The live view follows the car about twice a second. Tiles change in clear steps only (coolant every 5 °C, for example), because Android Auto reloads the whole page of tiles for any change. The live view sits inside Android Auto's media player: that is the only kind of app it allows while driving without Google Play. On CAN cars the app asks for up to six readings in one request, which makes all live data quicker; a car or adapter that can't do that is asked one by one.
+The text of the live view follows the car about twice a second. Tiles and pictures change in clear steps only (coolant every 5 °C, for example): Android Auto reloads the whole page of tiles for any change, and shows a blurred copy of the picture behind the live view, which flickers when it changes. **Moving dial** has a dial that follows the car, with that flicker. The live view sits inside Android Auto's media player: that is the only kind of app it allows while driving without Google Play. On CAN cars the app asks for up to six readings in one request, which makes all live data quicker; a car or adapter that can't do that is asked one by one.
 
 The car screen only shows readings. Clearing codes, scans, tests, settings, exports and the 3D car stay on the phone.
 
@@ -142,7 +142,7 @@ The car screen only shows readings. Clearing codes, scans, tests, settings, expo
 3. Android Auto settings → **Customize launcher** → tick **OBD Dashboard**.
 4. Before driving, open OBD Dashboard on the phone. Then open it on the car screen and tap a reading.
 
-Android Auto decides how the screen is shared with the map; an app can't change that. The large dial refreshes about once a second, the tiles every two seconds. The app plays no sound of its own.
+Android Auto decides how the screen is shared with the map; an app can't change that. It uses a small card beside the map or a large one, and **Android Auto settings > Change layout** on the phone picks which side is closer to the driver. The app plays no sound of its own.
 
 **Why a media app?** Android Auto takes full-screen gauges while driving only from Google Play, and closes "parked apps" when the car moves. Media apps are the only kind from outside Google Play that can show this while driving. Google may change that.
 

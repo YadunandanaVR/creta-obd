@@ -54,9 +54,9 @@ public class CarScreenTest {
     /** What carPages() in car.js sends. */
     private static void pages(String theme) throws Exception { pages(theme, "", ""); }
     private static void pages(String theme, String from, String to) throws Exception {
-        CarTile.accept(("{'theme':'" + theme + "','pages':[{'id':'Drive','t':'Drive','k':'folder','items':[{'id':'dial','k':'speed','t':'Speed','s':'Speed, revs, gear','i':'drive'},"
+        CarTile.accept(("{'theme':'" + theme + "','pages':[{'id':'Drive','t':'Drive','k':'folder','items':[{'id':'dial','k':'speed','t':'Speed','s':'Speed, revs, gear','i':'drive','pics':[" + g("a", "Coolant", "temp", "", "90", "°C", 0.692, "ok", ",'z':0.862") + "," + g("b", "Battery", "battery", "", "14.4", "V", 0.733, "ok", "") + "," + g("c", "Fuel", "fuel", "", "45", "%", 0.45, "", "") + ",{'k':'number','t':'Distance','i':'trips','v':'18','u':'km'}]},"
                 + "{'id':'vengine','k':'view','t':'Engine','s':'Four live gauges','i':'engine','cells':[" + g("a", "Coolant", "temp", "", "89", "°C", 0.685, "ok", ",'z':0.862") + "," + g("b", "Battery", "battery", "", "14.4", "V", 0.733, "ok", "") + ","
-                + g("c", "Engine load", "engine", "", "42", "%", 0.42, "", "") + ",{'k':'number','t':'Distance','i':'trips','v':'18.6','u':'km'}]},"
+                + g("c", "Engine load", "engine", "", "42", "%", 0.42, "", "") + ",{'k':'number','t':'Distance','i':'trips','v':'18.6','u':'km'}],'pics':[" + g("a", "Coolant", "temp", "", "90", "°C", 0.692, "ok", ",'z':0.862") + "," + g("b", "Battery", "battery", "", "14.4", "V", 0.733, "ok", "") + "," + g("c", "Fuel", "fuel", "", "45", "%", 0.45, "", "") + ",{'k':'number','t':'Distance','i':'trips','v':'18','u':'km'}]},"
                 + g("temp", "Coolant", "temp", "Normal", "89", "°C", 0.685, "ok", ",'z':0.862") + "," + g("volts", "Battery", "battery", "Charging", "14.4", "V", 0.733, "ok", "") + ","
                 + g("now", "Mileage now", "leaf", "Economical", "16.4", "km/L", 0.547, "ok", "") + ",{'id':'tripkm','k':'number','t':'This trip','i':'trips','s':'34 minutes','v':'18.6','u':'km'},"
                 + g("fuel", "Fuel", "fuel", "Fill up soon", "9", "%", 0.09, "warn", "") + "," + g("throttle", "Throttle", "pedal", "Accelerator", "0", "%", 0, "", "") + "]},"
@@ -66,7 +66,7 @@ public class CarScreenTest {
                 + "{'id':'Trips','t':'Trips','k':'folder','items':[{'id':'tcost','k':'number','t':'Fuel cost','i':'money','s':'This trip','v':'₹126','u':'','g':'This trip'}," + g("tscore", "Driving", "score", "Good", "82", "/100", 0.82, "ok", ",'g':'This trip'") + ","
                 + r("trip1", "18.6 km in 34 minutes", "24 Dec, 14.8 km/L", "trips", "", "Past trips") + "]},"
                 + "{'id':'More','t':'More','k':'folder','items':[{'id':'live','k':'folder','row':1,'t':'All live data','s':'34 readings','i':'list','items':[" + "{'id':'lt1','k':'table','row':1,'t':'Fuel & Air, 1 of 2','s':'Air flow','i':'fuel','cells':[{'t':'Barometric pressure','v':'94','u':'kPa'},{'t':'Short-term fuel trim of bank 1','v':'-5.5','u':'%'},{'t':'Fuel system status','v':'Closed loop','u':''}]}" + "]},"
-                + "{'id':'coach','k':'folder','row':1,'t':'Driving coach','s':'Tips','i':'coach','items':[]}," + r("car", "Hyundai Creta", "Connected", "car", "", "") + "]}]}").replace(from, to).replace('\'', '"'));
+                + "{'id':'vdial','k':'speed','t':'Moving dial','i':'drive'},{'id':'coach','k':'folder','row':1,'t':'Driving coach','s':'Tips','i':'coach','items':[]}," + r("car", "Hyundai Creta", "Connected", "car", "", "") + "]}]}").replace(from, to).replace('\'', '"'));
     }
 
     @After
@@ -110,6 +110,8 @@ public class CarScreenTest {
         return b;
     }
 
+    private static Bitmap large(Context x, CarState s, String id) { return CarTiles.draw(x, CarMediaService.picture(s, CarTile.find(CarTile.pages, id)), 640); }
+
     @Test
     public void pictures() throws Exception {
         Context x = ApplicationProvider.getApplicationContext();
@@ -119,16 +121,16 @@ public class CarScreenTest {
         save("page-Drive-hot", page("Drive", hot(), true));
         Bitmap six = Bitmap.createBitmap(1950, 640, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(six);
-        c.drawBitmap(CarMediaService.art(x, drive(), null), 0, 0, null);
-        c.drawBitmap(CarMediaService.art(x, hot(), null), 655, 0, null);
-        c.drawBitmap(CarMediaService.art(x, drive(), CarTile.find(CarTile.pages, "vengine")), 1310, 0, null);
-        save("table", CarMediaService.art(x, drive(), CarTile.find(CarTile.pages, "lt1")));
+        c.drawBitmap(large(x, drive(), "dial"), 0, 0, null);
+        c.drawBitmap(large(x, hot(), "dial"), 655, 0, null);
+        c.drawBitmap(CarMediaService.dialArt(x, drive()), 1310, 0, null);
+        save("table", large(x, drive(), "lt1"));
         save("large", six);
         pages(KITT); save("page-Drive-kitt", page("Drive", drive(), true));
-        save("large-kitt", CarMediaService.art(x, drive(), null));
+        save("large-kitt", large(x, drive(), "dial"));
         pages(LIGHT); save("page-Drive-light", page("Drive", drive(), false));
-        save("large-light", CarMediaService.art(x, drive(), null));
-        for (String bad : new String[]{"/tile?p=x&v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&z=1e99&k=nonsense", "/tile?p=1e99&z=-4", "/glyph?i=../x", "/dial"})
+        save("large-light", large(x, drive(), "dial"));
+        for (String bad : new String[]{"/tile?p=x&v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&z=1e99&k=nonsense", "/tile?p=1e99&z=-4", "/view?g=x&g=%3A%2F&g=content%3A%2F%2Fa%2Fb%3Fv%3D1&g=&g=1", "/glyph?i=../x", "/dial"})
             CarTiles.draw(x, android.net.Uri.parse("content://" + CarTiles.AUTHORITY + bad), 320);
     }
 
@@ -192,11 +194,15 @@ public class CarScreenTest {
     public void figuresDontChangeAList() throws Exception {
         pages(EMERALD);
         CarState a = drive(), b = new CarState("{" + BASE + "\"rpm\":3340,\"speed\":81,\"gear\":5,\"temp\":90,\"codes\":0,\"warn\":\"\"}");
-        String before = CarMediaService.text(CarMediaService.items("Drive", a)), look = CarTile.find(CarTile.pages, "vengine").look();
+        String before = CarMediaService.text(CarMediaService.items("Drive", a)), text = CarMediaService.lines(a, CarTile.find(CarTile.pages, "vengine"))[1];
+        android.net.Uri dial = CarMediaService.picture(a, CarTile.find(CarTile.pages, "dial")), engine = CarMediaService.picture(a, CarTile.find(CarTile.pages, "vengine"));
         pages(EMERALD, "'v':'42'", "'v':'55'");       // engine load is only in the large view
-        CarTile.find(CarTile.pages, "vengine");
         assertEquals(before, CarMediaService.text(CarMediaService.items("Drive", b)));
-        assertFalse(look.equals(CarTile.find(CarTile.pages, "vengine").look()));       // the large view does follow
+        assertFalse(text.equals(CarMediaService.lines(b, CarTile.find(CarTile.pages, "vengine"))[1]));       // the text does follow
+        // a new picture flickers behind everything, so other figures must not change it either, but a warning must
+        assertEquals(dial, CarMediaService.picture(b, CarTile.find(CarTile.pages, "dial")));
+        assertEquals(engine, CarMediaService.picture(b, CarTile.find(CarTile.pages, "vengine")));
+        assertFalse(dial.equals(CarMediaService.picture(hot(), CarTile.find(CarTile.pages, "dial"))));
         assertFalse(before.equals(CarMediaService.text(CarMediaService.items("Drive", hot()))));
     }
 
@@ -204,16 +210,16 @@ public class CarScreenTest {
     public void largeView() throws Exception {
         pages(EMERALD);
         assertEquals("68 km/h", CarMediaService.lines(drive(), null)[0]);
-        assertEquals("2,140 rpm · Gear 4", CarMediaService.lines(drive(), null)[1]);
+        assertEquals("2,150 rpm · Gear 4", CarMediaService.lines(drive(), null)[1]);
         assertEquals("Coolant 89 °C · Battery 14.4 V", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "vengine"))[0]);
         assertEquals("Engine load 42% · Distance 18.6 km", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "vengine"))[1]);
         assertEquals(4, CarMediaService.buttons(true).getCustomActions().size());
         assertEquals("Coolant 89 °C", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "temp"))[0]);
-        assertEquals("68 km/h · 2,140 rpm", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "temp"))[2]);
+        assertEquals("68 km/h · 2,150 rpm", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "temp"))[2]);
         assertEquals("Engine is too hot. Stop safely and switch it off.", CarMediaService.lines(hot(), CarTile.find(CarTile.pages, "temp"))[0]);
         assertEquals("vengine", CarMediaService.step("dial", 1));
         assertEquals("throttle", CarMediaService.step("dial", -1));
-        assertEquals("car", CarMediaService.step("car", 1));         // folders are skipped
+        assertEquals("vdial", CarMediaService.step("car", 1));         // folders are skipped
         assertEquals("dial", CarMediaService.step("gone", 1));
     }
 
