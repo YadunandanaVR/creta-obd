@@ -73,7 +73,8 @@ function carPages() {
   const cyl = d.updated ? window.HOOD?.cylHealth?.() : null;
   if (cyl) {
     const off = cyl.cyl.filter(c => c.lvl !== "ok");
-    off.forEach(c => checks.push(["cyl" + c.n, c.lvl, `Cylinder ${c.n}`, c.why, "cylinder"]));
+    if (off.length > 1 && off.every(c => c.why === off[0].why)) checks.push(["cyls", off[0].lvl, `Misfire, ${off.length} cylinders`, off[0].why, "cylinder"]);
+    else off.forEach(c => checks.push(["cyl" + c.n, c.lvl, `Cylinder ${c.n}`, c.why, "cylinder"]));
     if (!off.length) checks.push(["cyl", "ok", `All ${cyl.cyl.length} cylinders are fine`, "No misfires reported", "cylinder"]);
   }
   const look = checks.filter(c => c[1] === "bad" || c[1] === "warn").sort((a, b) => (a[1] === "warn") - (b[1] === "warn"));
@@ -89,8 +90,8 @@ function carPages() {
   // ---- Trips
   const trips = [], past = (T?.tripsFor?.(v.id) || []).filter(s => s.distKm >= 0.1), score = tr && st && tr.distKm > 0.5 ? window.COACH.scoreOf(st.counts, tr.distKm) : null, now = {g: "This trip"};
   if (tr) {
-    trips.push(number("tkm", "Distance", "trips", "This trip", num(tr.distKm, 1), "km", now), number("tmin", "Time", "clock", "This trip", Math.round(tr.durS / 60), "min", now));
-    if (tr.fuelL > 0.05) trips.push(gauge("tavg", "Average", "leaf", `${num(tr.fuelL, 1)} L used`, tr.distKm / tr.fuelL, "km/L", 0, 30, 1, now), number("tcost", "Fuel cost", "money", "This trip", `${cur}${Math.round(tr.fuelL * tr.price)}`, "", now));
+    trips.push(number("tkm", "Distance", "trips", "So far", num(tr.distKm, 1), "km", now), number("tmin", "Time", "clock", "On the road", Math.round(tr.durS / 60), "min", now));
+    if (tr.fuelL > 0.05) trips.push(gauge("tavg", "Average", "leaf", `${num(tr.fuelL, 1)} L used`, tr.distKm / tr.fuelL, "km/L", 0, 30, 1, now), number("tcost", "Fuel cost", "fuel", "Estimated", `${cur}${Math.round(tr.fuelL * tr.price)}`, "", now));
     if (score != null) trips.push(gauge("tscore", "Driving", "score", window.COACH.gradeOf(score)[0], score, "/100", 0, 100, 0, {...now, c: window.COACH.gradeOf(score)[1]}));
   }
   const today = new Date(), month = past.filter(s => { const x = new Date(s.start); return x.getMonth() === today.getMonth() && x.getFullYear() === today.getFullYear(); }), sum = k => month.reduce((a, s) => a + (s[k] || 0), 0);

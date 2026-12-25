@@ -55,7 +55,7 @@ final class CarPainter {
         float r = size * 0.385f, cy = size * 0.515f;
         arc(c, mid, cy, r, size * 0.075f, part, red, col);
         fit(c, value, mid, cy - size * 0.015f, size * 0.31f, r * 1.5f, col, num);
-        fit(c, unit, mid, cy + size * 0.18f, size * 0.105f, r * 1.1f, muted, txt);
+        fit(c, unit, mid, cy + size * 0.19f, size * 0.1f, r * 1.1f, muted, txt);
         sign(c, icon, mid, size * 0.865f, size * 0.15f, name.isEmpty() ? muted : col);
     }
 
@@ -73,6 +73,8 @@ final class CarPainter {
     void cover(Canvas c, float size, CarState s) {
         boolean over = s.rpm >= s.redline, alarm = !s.warn.isEmpty();
         base(c, size, size, alarm || over ? bad : ok, size * 0.4f);
+        c.save();
+        if (alarm) c.scale(0.92f, 0.92f, size / 2, size / 2);           // room for the frame
         float mid = size / 2, r = size * 0.37f, cy = size * 0.415f, w = size * 0.062f;
         arc(c, mid, cy, r, w, Float.isNaN(s.rpm) ? 0 : s.rpm / s.rpmMax, s.redline / s.rpmMax, over ? bad : text);
         int step = s.rpmMax > 10000 ? 2000 : 1000;
@@ -88,9 +90,10 @@ final class CarPainter {
 
         float y = size * 0.875f, h = size * 0.17f, gap = size * 0.02f, bw = (size - gap * 4) / 3;
         stat(c, gap, y - h / 2, bw, h, "temp", n(s.temp, 0, "°"), s.temp >= s.tempHot ? bad : s.temp >= s.tempHot - 7 ? warn : s.temp >= s.tempWarm ? ok : text);
-        stat(c, gap * 2 + bw, y - h / 2, bw, h, "battery", n(s.volts, 1, "V"), text);
+        stat(c, gap * 2 + bw, y - h / 2, bw, h, "battery", n(s.volts, 1, ""), text);
         if (Float.isNaN(s.kmplNow) && s.hasTrip) stat(c, gap * 3 + bw * 2, y - h / 2, bw, h, "trips", n(s.tripKm, 1, "km"), text);
         else stat(c, gap * 3 + bw * 2, y - h / 2, bw, h, "leaf", n(s.kmplNow, 1, ""), text);
+        c.restore();
         if (alarm) {
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(size * 0.03f); p.setColor(bad);
             c.drawRect(size * 0.015f, size * 0.015f, size * 0.985f, size * 0.985f, p);
@@ -112,7 +115,7 @@ final class CarPainter {
         RectF o = new RectF(cx - r, cy - r, cx + r, cy + r);
         part = Math.max(0, Math.min(1, part));
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
-        p.setStrokeWidth(w); p.setColor(dark ? blend(track, bg, 0.75f) : track); c.drawArc(o, FROM, SWEEP, false, p);
+        p.setStrokeWidth(w); p.setColor(dark ? blend(muted, track, 0.14f) : track); c.drawArc(o, FROM, SWEEP, false, p);
         if (red > 0 && red < 1) {              // where it gets too much: a thin red line outside
             float g = r + w * 0.85f;
             p.setStrokeWidth(w * 0.22f); p.setColor(bad);
