@@ -44,6 +44,12 @@ jobs:
             echo "::error::Signing key secret is missing. Without it nobody could install this as an update."; exit 1
           fi
 
+      # The tests download a copy of Android; keep it, because that download fails now and then
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/app/build.gradle') }}
+
       - name: Build APK
         working-directory: android
         env:
