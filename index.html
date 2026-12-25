@@ -909,7 +909,8 @@ function render() {
   const B = battery();
   $("#hdrVolt").textContent = S.voltage != null ? S.voltage.toFixed(1) + " V" : "–";
   buildGauges(); checkVin();
-  setCluster(L("0C"), L("0D")); setTmp(L(tempPid())); setBat(B.running ? null : B.pct, B.v == null ? null : B.running || B.pct == null ? B.v.toFixed(1) + " V" : `${B.pct}%, ${B.v.toFixed(1)} V`);   // charge can only be judged with the engine off renderTripStrip();
+  setCluster(L("0C"), L("0D")); setTmp(L(tempPid())); setBat(B.running ? null : B.pct, B.v == null ? null : B.running || B.pct == null ? B.v.toFixed(1) + " V" : `${B.pct}%, ${B.v.toFixed(1)} V`);   // charge can only be judged with the engine off
+  if (tabOn("dash")) renderTripStrip();
   renderLink();
   // Knight Rider scanner: 1.6 s sweep at rest, down to 0.35 s near the rev limit
   document.documentElement.style.setProperty("--scan", Math.max(0.35, 1.6 - (L("0C") || 0) / 5000).toFixed(2) + "s");

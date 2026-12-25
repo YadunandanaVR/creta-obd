@@ -41,7 +41,7 @@ public class CarTiles extends ContentProvider {
         return b.build();
     }
     static Uri speed(CarState s) {
-        return gauge(Float.isNaN(s.speed) ? 0 : s.speed / s.speedMax, Float.NaN, CarPainter.n(s.speed, 0, ""), "km/h", s.warn.isEmpty() ? "" : "bad", "drive");
+        return gauge(Float.isNaN(s.speed) ? 0 : s.speed / s.speedMax, Float.NaN, CarPainter.n(s.speed, 0, ""), "km/h", "", "drive");
     }
     static Uri rpm(CarState s) {
         float r = Float.isNaN(s.rpm) ? 0 : Math.round(s.rpm / 50) * 50;
