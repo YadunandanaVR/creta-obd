@@ -38,10 +38,14 @@ import java.util.concurrent.Executors;
 public class CarMediaService extends MediaBrowserService {
     static final String ROOT = "root";
     static final String[] PAGES = {"Drive", "Health", "Trips", "More"};
-    static final String DIAL = "dial";
+    static final String DIAL = "dial", MOVING = "vdial";
     private static final String ANDROID_AUTO = "com.google.android.projection.gearhead";
     /**
-     * The large view follows each reading. A list is different: Android Auto can only load it again as a whole, which
+     * The text of the large view follows each reading. Its picture doesn't: Android Auto also fills the screen behind it
+     * with a blurred copy, so every new picture shows as a flicker. Pictures therefore only change in steps, and are sent
+     * by address, so an unchanged one isn't loaded again. Only the "Moving dial" tile draws a new one each time.
+     *
+     * A list is different: Android Auto can only load it again as a whole, which
      * shows as a blink. So the page sends figures for the lists only in clear steps (hold() in car.js), and a list is
      * sent again only when something really changed and has stayed that way for a moment.
      */
@@ -242,38 +246,43 @@ public class CarMediaService extends MediaBrowserService {
         CarState s = CarState.fresh();
         CarTile t = CarTile.find(CarTile.pages, now);
         String[] x = lines(s, t);
-        String id = now, all = String.join("\n", x) + (dial(t) && live(s) ? s.look() : dial(t) ? "" : t.look()) + CarTile.theme;
+        boolean moving = MOVING.equals(now) && live(s);
+        Uri pic = moving ? null : picture(s, t);
+        String id = now, all = String.join("\n", x) + (moving ? s.look() + CarTile.theme : pic);
         if (all.equals(lastText)) return;
         lastText = all;
         draw.execute(() -> {
-            Bitmap art = art(this, s, t);
+            Bitmap art = moving ? dialArt(this, s) : null;
+            if (!moving) CarTiles.ready(this, pic);
             main.post(() -> {
                 if (current != this || !all.equals(lastText)) return;           // something newer is on its way
-                session.setMetadata(new MediaMetadata.Builder()
+                MediaMetadata.Builder b = new MediaMetadata.Builder()
                         .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, id)
                         .putString(MediaMetadata.METADATA_KEY_TITLE, x[0])
                         .putString(MediaMetadata.METADATA_KEY_ARTIST, x[1])
                         .putString(MediaMetadata.METADATA_KEY_ALBUM, x[2])
-                        .putLong(MediaMetadata.METADATA_KEY_DURATION, -1)
-                        .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art).build());
+                        .putLong(MediaMetadata.METADATA_KEY_DURATION, -1);
+                if (moving) b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+                else b.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, pic.toString());
+                session.setMetadata(b.build());
             });
         });
     }
 
-    /** The large picture: the whole instrument for speed, one gauge for any other tile. */
-    static Bitmap art(Context c, CarState s, CarTile t) {
-        boolean many = !dial(t) && !t.cells.isEmpty();
-        if (!dial(t) && t.cells.size() < 2) return CarTiles.draw(c, CarTiles.of(many ? t.cells.get(0) : t), ART);
-        if (!many && !live(s)) return CarTiles.draw(c, CarTiles.glyph("car", ""), ART);
+    /** The large picture: gauges that move in steps, or a symbol. */
+    static Uri picture(CarState s, CarTile t) {
+        if (dial(t) && !live(s)) return CarTiles.glyph("car", "");
+        if (t != null && !t.pics.isEmpty()) return CarTiles.view(t.pics, dial(t) && !s.warn.isEmpty());
+        if (t == null || t.symbol()) return CarTiles.glyph(t == null ? "drive" : t.icon, "");
+        return CarTiles.of(t);
+    }
+    static Bitmap dialArt(Context c, CarState s) {
         Bitmap b = Bitmap.createBitmap(ART, ART, Bitmap.Config.ARGB_8888);
-        CarPainter p = new CarPainter(c, CarTile.theme);
-        if (!many) p.cover(new Canvas(b), ART, s);
-        else if ("table".equals(t.kind)) p.table(new Canvas(b), ART, t.title, t.cells);
-        else p.view(new Canvas(b), ART, t.cells);
+        new CarPainter(c, CarTile.theme).cover(new Canvas(b), ART, s);
         return b;
     }
 
-    private static boolean dial(CarTile t) { return t == null || DIAL.equals(t.id); }
+    private static boolean dial(CarTile t) { return t == null || "speed".equals(t.kind); }
 
     /** Title, second line, third line. A warning always comes first, and the speed is always there. */
     static String[] lines(CarState s, CarTile t) {
@@ -294,7 +303,7 @@ public class CarMediaService extends MediaBrowserService {
         return l;
     }
 
-    private static String rpm(CarState s) { return Float.isNaN(s.rpm) ? "– rpm" : String.format(Locale.US, "%,d rpm", Math.round(s.rpm / 10) * 10); }
+    private static String rpm(CarState s) { return Float.isNaN(s.rpm) ? "– rpm" : String.format(Locale.US, "%,d rpm", Math.round(s.rpm / 50) * 50); }
     private static boolean live(CarState s) { return s != null && s.connected && !s.off; }
 
     static String[] message(CarState s) {
