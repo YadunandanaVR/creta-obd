@@ -122,7 +122,18 @@ Builds up to 16 were signed with throwaway keys, so moving from them needs one l
 
 ## On the car's own screen (Android Auto)
 
-The Android app can show live readings on the car display, **also while driving**, and the phone can stay locked in your pocket. It looks like a music app: the live rev and speed dial takes the place of the album cover, with the readings as text beside it. **Next** and **previous** switch between **Gauges**, **Engine** and **Trip**, and each page is also available as a set of gauge tiles. Tap a tile for the large dial. Overheating, a check-engine light and a battery that isn't charging come first, with a red frame. The car screen only shows readings. It can't clear codes or send anything to the car.
+The Android app shows the dashboard on the car display, **also while driving**, and the phone can stay locked in your pocket. It uses the theme you picked on the phone:
+
+| Tab | Shows |
+|---|---|
+| **Drive** | Speed and rev dial, coolant, battery, mileage and the other gauges of the phone's Drive page |
+| **Health** | Check-engine light, fault codes with their meaning and likely cause, live health checks, battery, self-tests, cylinders |
+| **Trips** | The current trip with cost and driving score, this month, and your last trips |
+| **More** | All live data, driving coach, alerts |
+
+Tap a tile to see it large. **Next** and **previous** go through the tiles. Overheating, a check-engine light and a battery that isn't charging come first, with a red frame.
+
+The car screen only shows readings. Clearing codes, scans, tests, settings, exports and the 3D car stay on the phone.
 
 1. Open OBD Dashboard on the phone and connect to the adapter once.
 2. Android Auto settings → tap **Version** about 10 times → ⋮ → **Developer settings** → turn on **Unknown sources**.

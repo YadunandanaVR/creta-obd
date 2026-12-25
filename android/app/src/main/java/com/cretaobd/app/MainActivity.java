@@ -461,6 +461,12 @@ public class MainActivity extends Activity {
             try { CarState.latest = new CarState(json); } catch (JSONException ignored) { }
         }
 
+        /** The car screen's pages and the phone's theme (car.js). */
+        @JavascriptInterface
+        public void carPages(String json) {
+            try { CarTile.accept(json); } catch (JSONException ignored) { }
+        }
+
         @JavascriptInterface
         public boolean carShown() { return carShown; }
 

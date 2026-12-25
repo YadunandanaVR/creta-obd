@@ -1,7 +1,5 @@
 package com.cretaobd.app;
 
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.media.MediaDescription;
 import android.media.MediaMetadata;
 import android.media.browse.MediaBrowser.MediaItem;
@@ -24,24 +22,24 @@ import java.util.Map;
  * The readings on the car's own display while driving, through Android Auto.
  *
  * Android Auto shows apps from outside Google Play while driving only if they are media apps (with its "Unknown
- * sources" setting on). So the live gauge is the cover picture of what is "playing", and next/previous change the page.
+ * sources" setting on). So the live gauge is the cover picture of what is "playing", and next/previous go through the tiles.
  * No sound is played and audio focus is never requested, so music and directions carry on.
  *
  * It only shows readings that the phone app already has: there is no way to send anything to the car from here.
  */
 public class CarMediaService extends MediaBrowserService {
     static final String ROOT = "root";
-    static final String[] PAGES = {"Gauges", "Engine", "Trip"};
+    static final String[] PAGES = {"Drive", "Health", "Trips", "More"};
+    static final String DIAL = "dial";
     private static final String ANDROID_AUTO = "com.google.android.projection.gearhead";
     private static final long EVERY_MS = 1000;
     private static final int ART = 480;
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final CarPainter painter = new CarPainter();
     private final Map<String, String> sent = new HashMap<>();      // lists the car has open, as last sent
     private MediaSession session;
     private boolean shown, playing;
-    private int page;
+    private String now = DIAL;           // the tile shown large
     private String lastText = "";
     private int tick;
 
@@ -50,11 +48,11 @@ public class CarMediaService extends MediaBrowserService {
         super.onCreate();
         session = new MediaSession(this, "OBD Dashboard");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { play(page); }
-            @Override public void onPlayFromMediaId(String id, Bundle b) { play(pageOf(id)); }
-            @Override public void onPlayFromSearch(String q, Bundle b) { play(page); }
-            @Override public void onSkipToNext() { play((page + 1) % PAGES.length); }
-            @Override public void onSkipToPrevious() { play((page + PAGES.length - 1) % PAGES.length); }
+            @Override public void onPlay() { play(now); }
+            @Override public void onPlayFromMediaId(String id, Bundle b) { play(id); }
+            @Override public void onPlayFromSearch(String q, Bundle b) { play(DIAL); }
+            @Override public void onSkipToNext() { play(step(now, 1)); }
+            @Override public void onSkipToPrevious() { play(step(now, -1)); }
             @Override public void onPause() { pause(); }
             @Override public void onStop() { pause(); }
         }, main);
@@ -100,29 +98,20 @@ public class CarMediaService extends MediaBrowserService {
             for (String p : PAGES) l.add(item(p, p, null, null, MediaItem.FLAG_BROWSABLE));
             return l;
         }
-        int page = pageOf(parent);
-        if (!live(s)) {
-            String[] m = message(s);
-            l.add(item(PAGES[page] + "/0", m[0], m[1], CarTiles.number("OBD", "", ""), MediaItem.FLAG_PLAYABLE));
+        CarTile page = CarTile.find(CarTile.pages, parent);
+        boolean drive = PAGES[0].equals(parent);
+        if (page == null || (drive && !live(s))) {         // the other pages are useful without a connection too
+            String[] m = page == null && live(s) ? new String[]{"Loading", "The readings appear here in a moment."} : message(s);
+            l.add(item(DIAL, m[0], m[1], CarTiles.number("OBD", "", ""), MediaItem.FLAG_PLAYABLE));
             return l;
         }
-        if (!s.warn.isEmpty()) l.add(item(PAGES[page] + "/warn", s.warn, "Warning", CarTiles.alert(), MediaItem.FLAG_PLAYABLE));
-        if (page == 0) l.add(item("Gauges/dial", CarPainter.n(s.speed, 0, " km/h"), rpm(s), CarTiles.dial(s), MediaItem.FLAG_PLAYABLE));
-        String[][] t = CarPainter.values(s, page);
-        Uri[] art = pictures(s, page);
-        for (int i = 0; i < 4; i++) l.add(item(PAGES[page] + "/" + i, t[1][i], t[0][i], art[i], MediaItem.FLAG_PLAYABLE));
+        if (drive && !s.warn.isEmpty()) l.add(item(DIAL + "/warn", s.warn, "Warning", CarTiles.icon("!", "bad"), MediaItem.FLAG_PLAYABLE));
+        for (CarTile t : page.items) {
+            if (DIAL.equals(t.id)) l.add(item(DIAL, CarPainter.n(s.speed, 0, " km/h"), rpm(s), CarTiles.dial(s), MediaItem.FLAG_PLAYABLE));
+            else l.add(item(t.id, t.title, t.sub, CarTiles.of(t), t.folder() ? MediaItem.FLAG_BROWSABLE : MediaItem.FLAG_PLAYABLE));
+        }
+        if (l.isEmpty()) l.add(item(DIAL, "Nothing here yet", "", CarTiles.number("–", "", ""), MediaItem.FLAG_PLAYABLE));
         return l;
-    }
-
-    private static Uri[] pictures(CarState s, int page) {
-        float no = Float.NaN;
-        if (page == 1) return new Uri[]{CarTiles.gauge(s.load, 0, 100, no, 0, "%", ""), CarTiles.gauge(s.throttle, 0, 100, no, 0, "%", ""),
-                CarTiles.gauge(s.air, -10, 80, no, 0, "°C", ""), CarTiles.number(s.codes == 0 ? "OK" : String.valueOf(s.codes), s.codes == 0 ? "no codes" : s.codes == 1 ? "code" : "codes", s.codes == 0 ? "ok" : "bad")};
-        if (page == 2) return new Uri[]{CarTiles.number(s.hasTrip ? CarPainter.n(s.tripKm, 1, "") : "–", "km", ""), CarTiles.number(s.hasTrip ? String.valueOf(s.tripMin) : "–", "min", ""),
-                CarTiles.gauge(s.hasTrip ? s.tripKmpl : no, 0, 30, no, 1, "km/L", ""), CarTiles.number(s.tripCost.isEmpty() ? "–" : s.tripCost, "fuel", "")};
-        String heat = Float.isNaN(s.temp) ? "" : s.temp >= s.tempHot ? "bad" : s.temp >= s.tempHot - 7 ? "warn" : s.temp >= s.tempWarm ? "ok" : "";
-        return new Uri[]{CarTiles.gauge(s.temp, 0, s.tempHot + 18, s.tempHot, 0, "°C", heat), CarTiles.gauge(s.volts, 10, 16, no, 1, "V", ""),
-                CarTiles.gauge(s.kmplNow, 0, 30, no, 1, "km/L", ""), CarTiles.number(s.hasTrip ? CarPainter.n(s.tripKm, 1, "") : "–", "km", "")};
     }
 
     private static MediaItem item(String id, String title, String sub, Uri art, int flag) {
@@ -134,14 +123,18 @@ public class CarMediaService extends MediaBrowserService {
         for (MediaItem i : l) b.append(i.getDescription().getTitle()).append('|').append(i.getDescription().getSubtitle()).append('\n');
         return b.toString();
     }
-    static int pageOf(String id) {
-        for (int i = 0; i < PAGES.length; i++) if (id != null && id.startsWith(PAGES[i])) return i;
-        return 0;
+    /** The next or previous tile in the same list, going round. Folders are left out. */
+    static String step(String id, int by) {
+        List<CarTile> all = CarTile.around(CarTile.pages, id), l = new ArrayList<>();
+        if (all != null) for (CarTile t : all) if (!t.folder()) l.add(t);
+        for (int i = 0; i < l.size(); i++) if (l.get(i).id.equals(id)) return l.get((i + by + l.size()) % l.size()).id;
+        return DIAL;
     }
 
     // ---------------------------------------------------------------- the "now playing" screen
-    private void play(int p) {
-        page = p; playing = true; lastText = "";
+    private void play(String id) {
+        now = id == null || CarTile.find(CarTile.pages, id) == null ? DIAL : id;
+        playing = true; lastText = "";
         state();
         show();
         now();
@@ -170,6 +163,7 @@ public class CarMediaService extends MediaBrowserService {
             if (++tick % 2 != 0) return;
             CarState s = CarState.fresh();
             for (String parent : new ArrayList<>(sent.keySet())) {
+                if (!PAGES[0].equals(parent) && tick % 4 != 0) continue;
                 if (!text(items(parent, s)).equals(sent.get(parent))) notifyChildrenChanged(parent);
             }
         }
@@ -177,33 +171,34 @@ public class CarMediaService extends MediaBrowserService {
 
     private void now() {
         CarState s = CarState.fresh();
-        String[] t = lines(s, page);
-        String all = String.join("\n", t) + page;
+        CarTile t = CarTile.find(CarTile.pages, now);
+        String[] x = lines(s, t);
+        Uri art = cover(s, t);
+        String all = String.join("\n", x) + art;
         if (all.equals(lastText)) return;
         lastText = all;
         session.setMetadata(new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, PAGES[page])
-                .putString(MediaMetadata.METADATA_KEY_TITLE, t[0])
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, t[1])
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, t[2])
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, now)
+                .putString(MediaMetadata.METADATA_KEY_TITLE, x[0])
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, x[1])
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, x[2])
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, -1)
-                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover(painter, s, page)).build());
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, CarTiles.draw(art, ART)).build());
     }
 
-    static Bitmap cover(CarPainter painter, CarState s, int page) {
-        Bitmap b = Bitmap.createBitmap(ART, ART, Bitmap.Config.ARGB_8888);
-        painter.cover(new Canvas(b), ART, live(s) ? s : null, page);
-        return b;
-    }
+    private static boolean dial(CarTile t) { return t == null || DIAL.equals(t.id); }
+    static Uri cover(CarState s, CarTile t) { return !dial(t) ? CarTiles.of(t) : live(s) ? CarTiles.dial(s) : CarTiles.number("OBD", "", ""); }
 
-    /** Title, second line, third line. A warning always comes first. */
-    static String[] lines(CarState s, int page) {
-        if (!live(s)) { String[] m = message(s); return new String[]{m[0], m[1], ""}; }
-        String[][] t = CarPainter.values(s, page);
-        String a = t[0][0] + " " + t[1][0] + " · " + t[0][1] + " " + t[1][1], b = t[0][2] + " " + t[1][2] + " · " + t[0][3] + " " + t[1][3];
+    /** Title, second line, third line. A warning always comes first, and the speed is always there. */
+    static String[] lines(CarState s, CarTile t) {
+        if (!live(s)) {
+            String[] m = message(s);
+            return dial(t) ? new String[]{m[0], m[1], ""} : new String[]{t.title, t.sub, m[0]};
+        }
         String speed = CarPainter.n(s.speed, 0, " km/h") + " · " + rpm(s);
-        if (!s.warn.isEmpty()) return new String[]{s.warn, speed, a};
-        return page == 0 ? new String[]{speed, a, b} : new String[]{a, b, speed};
+        String more = s.tempName + " " + CarPainter.n(s.temp, 0, "°C") + " · Battery " + CarPainter.n(s.volts, 1, " V");
+        if (!s.warn.isEmpty()) return new String[]{s.warn, speed, more};
+        return dial(t) ? new String[]{speed, more, s.hasTrip ? "This trip " + CarPainter.n(s.tripKm, 1, " km") : ""} : new String[]{t.title, t.sub, speed};
     }
 
     private static String rpm(CarState s) { return Float.isNaN(s.rpm) ? "– rpm" : String.format(Locale.US, "%,d rpm", Math.round(s.rpm / 10) * 10); }

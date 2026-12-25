@@ -783,7 +783,7 @@ function renderDiag() {
     f.values.map(v => `<tr><td>${v.name}</td><td class="num">${fmt(v.value, 1)} ${v.unit}</td></tr>`).join("") + "</table>";
 }
 
-function healthChecks() {
+function healthList() {
   const out = [], rpm = L("0C"), run = rpm > 300, ct = coolantOnly(), v = S.voltage ?? L("42");
   const push = (lvl, t, d) => out.push({lvl, t, d});
   if (v != null) {
@@ -810,8 +810,11 @@ function healthChecks() {
     const cat = L("3C"); if (cat != null && cat > 850) push("bad","Catalyst very hot",`${cat} °C. Can indicate misfire or rich running.`);
   } else push("mute","Engine not running","Start the engine for fuel trim, idle and charging checks.");
   if (S.readiness?.monitors?.some(m => !m.ready)) push("warn","Some monitors not ready","Normal right after codes were cleared or the battery was disconnected. Drive normally for a few days.");
+  return out;
+}
+function healthChecks() {
   const ic = {ok:"✓",warn:"!",bad:"✕",mute:"·"};
-  $("#health").innerHTML = out.map(o => `<div class="chk"><span class="tag ${o.lvl}">${ic[o.lvl]}</span><div><b>${o.t}</b><span class="muted">${esc(o.d)}</span></div></div>`).join("");
+  $("#health").innerHTML = healthList().map(o => `<div class="chk"><span class="tag ${o.lvl}">${ic[o.lvl]}</span><div><b>${o.t}</b><span class="muted">${esc(o.d)}</span></div></div>`).join("");
 }
 
 const SYMPTOMS = {
@@ -1468,7 +1471,7 @@ async function loadLog() { const t = await ENGINE.writelog(); $("#wlog").textCon
 if ("serviceWorker" in navigator && location.protocol === "https:" && !OBD.isNativeApp()) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 <script src="trips.js?v=24"></script>
-<script src="car.js?v=25"></script>
+<script src="car.js?v=26"></script>
 <script src="update.js?v=27"></script>
 <script src="background.js?v=25"></script>
 <script src="driving.js?v=24"></script>
