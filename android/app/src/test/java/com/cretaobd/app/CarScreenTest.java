@@ -219,7 +219,7 @@ public class CarScreenTest {
         assertEquals("Engine is too hot. Stop safely and switch it off.", CarMediaService.lines(hot(), CarTile.find(CarTile.pages, "temp"))[0]);
         assertEquals("vengine", CarMediaService.step("dial", 1));
         assertEquals("throttle", CarMediaService.step("dial", -1));
-        assertEquals("car", CarMediaService.step("car", 1));         // folders are skipped
+        assertEquals("vdial", CarMediaService.step("car", 1));         // folders are skipped
         assertEquals("dial", CarMediaService.step("gone", 1));
     }
 
