@@ -142,7 +142,13 @@ class CarSim {
       return ["7F2231"];
     }
     switch (mode) {
-      case "01": { const d = this.pid(p); return d == null ? ["NO DATA"] : out("41" + hx(p) + d); }
+      case "01": {
+        if (c.length > 5) {              // several readings in one request; ?demo&single = a car that can't do that
+          if (/[?&]single\b/.test(location.search)) return ["NO DATA"];
+          const all = c.slice(2).match(/../g).map(h => [h, this.pid(parseInt(h, 16))]).filter(x => x[1] != null);
+          return all.length ? out("41" + all.map(x => x.join("")).join("")) : ["NO DATA"];
+        }
+        const d = this.pid(p); return d == null ? ["NO DATA"] : out("41" + hx(p) + d); }
       case "02": {
         if (p === 2) return out("420200" + (this.stored[0] || "0000"));
         const d = this.pid(p); return d == null || !this.stored.length ? ["NO DATA"] : out("42" + hx(p) + "00" + d);

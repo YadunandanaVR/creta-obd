@@ -80,7 +80,8 @@ function e3Frame() {
     if (!dragging && Date.now() - lastInteract > 2500 && !matchMedia("(prefers-reduced-motion: reduce)").matches) rot.ry += 0.12;
     $("#e3scene").style.setProperty("--rx", rot.rx + "deg"); $("#e3scene").style.setProperty("--ry", rot.ry + "deg");
   }
-  requestAnimationFrame(e3Frame);
+  if (window.HOOD3D?.active) return;                       // replaced by the 3D view
+  if ($("#hood")?.classList.contains("on")) requestAnimationFrame(e3Frame); else setTimeout(e3Frame, 400);
 }
 function bindDrag() {
   const w = $("#e3wrap"); if (!w || w.dataset.bound) return; w.dataset.bound = 1;
@@ -174,7 +175,7 @@ document.addEventListener("click", e => { if (e.target.closest("#cylRead")) api(
 
 window.RENDER_HOOKS.push(() => {
   if (!$("#hood")?.classList.contains("on")) return;
-  if (!window.HOOD3D?.active) { buildEngine(); bindDrag(); updateEngine(); }   // CSS fallback only when WebGL view didn't load
+  if (!window.HOOD3D?.active && !window.HOOD3D_LOADING) { buildEngine(); bindDrag(); updateEngine(); }   // CSS fallback only when WebGL view didn't load
   renderSystems(); renderCyl();
 });
 requestAnimationFrame(e3Frame);

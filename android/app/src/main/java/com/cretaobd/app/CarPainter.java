@@ -1,125 +1,203 @@
 package com.cretaobd.app;
 
+import android.annotation.SuppressLint;
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.SweepGradient;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 
 import java.util.Locale;
 
-/** Draws the pictures for the car's display: the same dial as the phone's Drive page, with less on it, for one short glance. */
+/** Draws the pictures for the car's display in the phone's theme: lit gauges with one big figure each, for one short glance. */
 final class CarPainter {
-    private static final float A0 = 158, SWEEP = 224;      // degrees, clockwise from 3 o'clock
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final float FROM = 140, SWEEP = 260;      // degrees, clockwise from 3 o'clock
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private final Typeface num = Typeface.create("sans-serif-condensed", Typeface.BOLD);
-    private final Typeface txt = Typeface.create("sans-serif", Typeface.NORMAL);
-    private int bg, panel, track, text, muted, ok, warn, bad;
+    private final Typeface txt = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private final Context x;
+    private final int bg, panel, track, text, muted, ok, warn, bad;
+    private final boolean dark;
 
     /** @param theme the phone's colours: background, panel, track, text, muted, ok, warn, bad as rrggbb-rrggbb-... Anything else = emerald. */
-    CarPainter(String theme) {
-        int[] k = {0x0a1f19, 0x112e26, 0x1f473c, 0xf5f0e1, 0xa9c0b5, 0x7be3ac, 0xffb950, 0xff7466};
+    CarPainter(Context x, String theme) {
+        this.x = x;
+        int[] k = {0x0a1f19, 0x112e26, 0x2b5548, 0xf5f0e1, 0xa9c0b5, 0x7be3ac, 0xffb950, 0xff7466};
         if (theme != null && theme.matches("([0-9a-f]{6}-){7}[0-9a-f]{6}")) {
             String[] t = theme.split("-");
             for (int i = 0; i < 8; i++) k[i] = Integer.parseInt(t[i], 16);
         }
         for (int i = 0; i < 8; i++) k[i] |= 0xff000000;
         bg = k[0]; panel = k[1]; track = k[2]; text = k[3]; muted = k[4]; ok = k[5]; warn = k[6]; bad = k[7];
+        dark = Color.luminance(bg) < 0.4f;
     }
     private int colour(String name, int other) { return "bad".equals(name) ? bad : "warn".equals(name) ? warn : "ok".equals(name) ? ok : other; }
 
-    /** The speed and rev dial. A warning puts a red frame around it. */
-    void cover(Canvas c, float size, CarState s) {
-        c.drawColor(bg);
-        float m = size * 0.05f;
-        dial(c, new RectF(m, m, size - m, size - m), s, Float.isNaN(s.rpm) ? 0 : s.rpm);
-        if (!s.warn.isEmpty()) {
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(m * 0.8f); p.setColor(bad);
-            c.drawRect(m * 0.4f, m * 0.4f, size - m * 0.4f, size - m * 0.4f, p);
-        }
-    }
-
-    /** One reading as a small round gauge. part is 0 to 1, or NaN for a plain number; red marks where trouble starts (2 = never). */
-    void tile(Canvas c, float size, float part, float red, String value, String unit, String name) {
-        c.drawColor(panel);
+    // ---------------------------------------------------------------- pictures
+    /** One reading. part is 0 to 1, or NaN for a plain number; red marks where trouble starts (2 = never). */
+    void tile(Canvas c, float size, float part, float red, String value, String unit, String name, String icon) {
         int col = colour(name, text);
         float mid = size / 2;
+        base(c, size, size, name.isEmpty() ? muted : col, size * 0.5f);
         if (Float.isNaN(part)) {
-            fit(c, value, mid, size * (unit.isEmpty() ? 0.5f : 0.46f), size * 0.34f, size * 0.84f, col, Paint.Align.CENTER, num, true);
-            fit(c, unit, mid, size * 0.72f, size * 0.11f, size * 0.84f, muted, Paint.Align.CENTER, txt, false);
+            sign(c, icon, mid, size * 0.24f, size * 0.2f, name.isEmpty() ? muted : col);
+            fit(c, value, mid, size * 0.54f, size * 0.36f, size * 0.86f, col, num);
+            fit(c, unit, mid, size * 0.8f, size * 0.12f, size * 0.84f, muted, txt);
             return;
         }
-        float w = size * 0.085f, r = size * 0.39f, cy = size * 0.53f;
-        RectF o = new RectF(mid - r, cy - r, mid + r, cy + r);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(w); p.setStrokeCap(Paint.Cap.BUTT);
-        p.setColor(track); c.drawArc(o, 135, 270, false, p);
-        if (red < 1) { p.setColor(blend(bad, track, 0.5f)); c.drawArc(o, 135 + 270 * red, 270 * (1 - red), false, p); }
-        if (part > 0) { p.setColor(col); c.drawArc(o, 135, 270 * Math.min(1, part), false, p); }
-        fit(c, value, mid, cy - size * 0.02f, size * 0.27f, r * 1.55f, col, Paint.Align.CENTER, num, true);
-        fit(c, unit, mid, cy + size * 0.19f, size * 0.1f, r * 1.3f, muted, Paint.Align.CENTER, txt, false);
+        float r = size * 0.385f, cy = size * 0.515f;
+        arc(c, mid, cy, r, size * 0.075f, part, red, col);
+        fit(c, value, mid, cy - size * 0.015f, size * 0.31f, r * 1.5f, col, num);
+        fit(c, unit, mid, cy + size * 0.18f, size * 0.105f, r * 1.1f, muted, txt);
+        sign(c, icon, mid, size * 0.865f, size * 0.15f, name.isEmpty() ? muted : col);
     }
 
-    /** A round sign with a tick, a cross, or the text itself. */
-    void icon(Canvas c, float size, String sign, String name) {
-        c.drawColor(panel);
-        float m = size / 2, r = size * 0.32f;
-        p.setStyle(Paint.Style.FILL); p.setColor(colour(name, track)); c.drawCircle(m, m, r, p);
-        int ink = name.isEmpty() ? text : bg;
-        if ("ok".equals(sign) || "x".equals(sign)) {
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(size * 0.06f); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(ink);
-            float a = r * 0.42f;
-            if ("ok".equals(sign)) {
-                c.drawLine(m - a * 1.1f, m + a * 0.05f, m - a * 0.3f, m + a * 0.85f, p);
-                c.drawLine(m - a * 0.3f, m + a * 0.85f, m + a * 1.15f, m - a * 0.75f, p);
-            } else { c.drawLine(m - a, m - a, m + a, m + a, p); c.drawLine(m - a, m + a, m + a, m - a, p); }
-        } else fit(c, sign, m, m, r * 1.15f, r * 1.5f, ink, Paint.Align.CENTER, num, true);
+    /** A symbol on a lit disc, for full-width rows. */
+    void glyph(Canvas c, float size, String icon, String name) {
+        int col = colour(name, muted);
+        float m = size / 2, r = size * 0.36f;
+        base(c, size, size, col, m);
+        p.setStyle(Paint.Style.FILL); p.setColor(alpha(col, name.isEmpty() ? 0.16f : 0.24f)); c.drawCircle(m, m, r, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(size * 0.016f); p.setColor(alpha(col, 0.6f)); c.drawCircle(m, m, r, p);
+        sign(c, icon, m, m, size * 0.42f, name.isEmpty() ? text : col);
     }
 
-    private void dial(Canvas c, RectF b, CarState s, float rpm) {
-        // The arc spans 1 radius up and sin(22°) = 0.37 radius down; keep the stroke inside the box.
-        float w = Math.min(b.width() / 2f, b.height() / 1.45f) * 0.15f;
-        float r = Math.min(b.width() / 2f, b.height() / 1.45f) - w * 0.55f;
-        float cx = b.centerX(), cy = b.top + (b.height() - r * 1.40f) / 2f + r;
-        RectF o = new RectF(cx - r, cy - r, cx + r, cy + r);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(w); p.setStrokeCap(Paint.Cap.BUTT);
-        p.setColor(track); c.drawArc(o, A0, SWEEP, false, p);
-        float red = Math.min(1, s.redline / s.rpmMax);
-        p.setColor(blend(bad, track, 0.5f)); c.drawArc(o, A0 + SWEEP * red, SWEEP * (1 - red), false, p);
-        boolean over = rpm >= s.redline;
-        if (rpm > 0) { p.setColor(over ? bad : text); c.drawArc(o, A0, SWEEP * Math.min(1, rpm / s.rpmMax), false, p); }
+    /** The large view while driving: speed, revs and gear, with coolant, battery and mileage below. A warning adds a red frame. */
+    void cover(Canvas c, float size, CarState s) {
+        boolean over = s.rpm >= s.redline, alarm = !s.warn.isEmpty();
+        base(c, size, size, alarm || over ? bad : ok, size * 0.4f);
+        float mid = size / 2, r = size * 0.37f, cy = size * 0.415f, w = size * 0.062f;
+        arc(c, mid, cy, r, w, Float.isNaN(s.rpm) ? 0 : s.rpm / s.rpmMax, s.redline / s.rpmMax, over ? bad : text);
         int step = s.rpmMax > 10000 ? 2000 : 1000;
         for (int v = 0; v <= s.rpmMax; v += step) {
-            double t = Math.toRadians(A0 + SWEEP * v / s.rpmMax);
-            float cos = (float) Math.cos(t), sin = (float) Math.sin(t);
-            if (v > 0 && v < s.rpmMax) {
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2, r * 0.018f)); p.setColor(bg);
-                c.drawLine(cx + cos * (r - w * 0.55f), cy + sin * (r - w * 0.55f), cx + cos * (r + w * 0.55f), cy + sin * (r + w * 0.55f), p);
-            }
-            float tr = r - w * 1.12f;
-            put(c, String.valueOf(v / 1000), cx + cos * tr, cy + sin * tr, r * 0.115f, v >= s.redline ? bad : muted, Paint.Align.CENTER, num);
+            double t = Math.toRadians(FROM + SWEEP * v / s.rpmMax);
+            float tr = r - w * 1.35f;
+            put(c, String.valueOf(v / 1000), mid + (float) Math.cos(t) * tr, cy + (float) Math.sin(t) * tr, size * 0.042f, v >= s.redline ? bad : muted, num);
         }
-        put(c, Float.isNaN(s.speed) ? "–" : String.valueOf(Math.round(s.speed)), cx, cy - r * 0.10f, r * 0.72f, text, Paint.Align.CENTER, num);
-        put(c, "km/h", cx, cy + r * 0.27f, r * 0.13f, muted, Paint.Align.CENTER, txt);
-        if (!s.gear.isEmpty()) put(c, "Gear " + s.gear, cx, cy - r * 0.56f, r * 0.15f, text, Paint.Align.CENTER, num);
-        if (!Float.isNaN(s.rpm)) fit(c, String.format(Locale.US, "%,d rpm", Math.round(s.rpm)), cx, cy + r * 0.44f, r * 0.15f, r * 0.9f, over ? bad : text, Paint.Align.CENTER, num, true);
+        if (!s.gear.isEmpty()) put(c, "Gear " + s.gear, mid, cy - r * 0.5f, size * 0.058f, text, num);
+        fit(c, n(s.speed, 0, ""), mid, cy, size * 0.27f, r * 1.25f, text, num);
+        put(c, "km/h", mid, cy + r * 0.44f, size * 0.05f, muted, txt);
+        fit(c, Float.isNaN(s.rpm) ? "– rpm" : String.format(Locale.US, "%,d rpm", Math.round(s.rpm / 10) * 10), mid, cy + r * 0.7f, size * 0.056f, r, over ? bad : text, num);
+
+        float y = size * 0.875f, h = size * 0.17f, gap = size * 0.02f, bw = (size - gap * 4) / 3;
+        stat(c, gap, y - h / 2, bw, h, "temp", n(s.temp, 0, "°"), s.temp >= s.tempHot ? bad : s.temp >= s.tempHot - 7 ? warn : s.temp >= s.tempWarm ? ok : text);
+        stat(c, gap * 2 + bw, y - h / 2, bw, h, "battery", n(s.volts, 1, "V"), text);
+        if (Float.isNaN(s.kmplNow) && s.hasTrip) stat(c, gap * 3 + bw * 2, y - h / 2, bw, h, "trips", n(s.tripKm, 1, "km"), text);
+        else stat(c, gap * 3 + bw * 2, y - h / 2, bw, h, "leaf", n(s.kmplNow, 1, ""), text);
+        if (alarm) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(size * 0.03f); p.setColor(bad);
+            c.drawRect(size * 0.015f, size * 0.015f, size * 0.985f, size * 0.985f, p);
+        }
     }
 
-    // ---------------------------------------------------------------- helpers
+    // ---------------------------------------------------------------- parts
+    /** The panel: slightly lighter at the top, with a soft light behind the gauge. */
+    private void base(Canvas c, float w, float h, int light, float cy) {
+        p.setStyle(Paint.Style.FILL); p.setColor(Color.BLACK);
+        p.setShader(new LinearGradient(0, 0, 0, h, blend(track, panel, dark ? 0.35f : 0f), dark ? bg : blend(bg, panel, 0.8f), Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(new RadialGradient(w / 2, cy, w * 0.55f, alpha(light, dark ? 0.2f : 0.1f), alpha(light, 0), Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+    }
+
+    private void arc(Canvas c, float cx, float cy, float r, float w, float part, float red, int col) {
+        RectF o = new RectF(cx - r, cy - r, cx + r, cy + r);
+        part = Math.max(0, Math.min(1, part));
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(w); p.setColor(dark ? blend(track, bg, 0.75f) : track); c.drawArc(o, FROM, SWEEP, false, p);
+        if (red > 0 && red < 1) {              // where it gets too much: a thin red line outside
+            float g = r + w * 0.85f;
+            p.setStrokeWidth(w * 0.22f); p.setColor(bad);
+            c.drawArc(new RectF(cx - g, cy - g, cx + g, cy + g), FROM + SWEEP * red, SWEEP * (1 - red), false, p);
+        }
+        if (part <= 0.004f) return;
+        if (dark) {                            // glow
+            p.setStrokeWidth(w * 1.9f); p.setColor(alpha(col, 0.13f)); c.drawArc(o, FROM, SWEEP * part, false, p);
+        }
+        SweepGradient g = new SweepGradient(cx, cy, new int[]{blend(col, panel, 0.35f), col, col, blend(col, panel, 0.35f)}, new float[]{0, SWEEP * part / 360, 0.86f, 0.9f});
+        Matrix m = new Matrix(); m.setRotate(FROM, cx, cy); g.setLocalMatrix(m);
+        p.setStrokeWidth(w); p.setColor(Color.BLACK); p.setShader(g); c.drawArc(o, FROM, SWEEP * part, false, p); p.setShader(null);
+        double t = Math.toRadians(FROM + SWEEP * part);
+        p.setStyle(Paint.Style.FILL); p.setColor(dark ? bg : panel);
+        c.drawCircle(cx + (float) Math.cos(t) * r, cy + (float) Math.sin(t) * r, w * 0.24f, p);
+    }
+
+    private void stat(Canvas c, float l, float t, float w, float h, String icon, String value, int col) {
+        p.setStyle(Paint.Style.FILL); p.setColor(alpha(track, dark ? 0.45f : 0.55f));
+        c.drawRoundRect(l, t, l + w, t + h, h * 0.24f, h * 0.24f, p);
+        sign(c, icon, l + w * 0.2f, t + h / 2, h * 0.44f, col == text ? muted : col);
+        fit(c, value, l + w * 0.64f, t + h / 2, h * 0.5f, w * 0.62f, col, num);
+    }
+
+    @SuppressLint("UseCompatLoadingForDrawables")
+    private void sign(Canvas c, String icon, float cx, float cy, float size, int col) {
+        int id = id(icon);
+        if (id == 0) return;
+        Drawable d = x.getDrawable(id).mutate();
+        d.setTint(col);
+        int h = Math.round(size / 2);
+        c.save(); c.translate(cx, cy);
+        d.setBounds(-h, -h, h, h); d.draw(c);
+        c.restore();
+    }
+    static int id(String icon) {
+        switch (icon) {
+            case "drive": return R.drawable.ic_drive;
+            case "health": return R.drawable.ic_health;
+            case "trips": return R.drawable.ic_trips;
+            case "more": return R.drawable.ic_more;
+            case "list": return R.drawable.ic_list;
+            case "car": return R.drawable.ic_car;
+            case "temp": return R.drawable.ic_temp;
+            case "battery": return R.drawable.ic_battery;
+            case "leaf": return R.drawable.ic_leaf;
+            case "fuel": return R.drawable.ic_fuel;
+            case "engine": return R.drawable.ic_engine;
+            case "pedal": return R.drawable.ic_pedal;
+            case "air": return R.drawable.ic_air;
+            case "sun": return R.drawable.ic_sun;
+            case "ok": return R.drawable.ic_ok;
+            case "warn": return R.drawable.ic_warn;
+            case "bad": return R.drawable.ic_bad;
+            case "info": return R.drawable.ic_info;
+            case "coach": return R.drawable.ic_coach;
+            case "bell": return R.drawable.ic_bell;
+            case "clock": return R.drawable.ic_clock;
+            case "money": return R.drawable.ic_money;
+            case "test": return R.drawable.ic_test;
+            case "cylinder": return R.drawable.ic_cylinder;
+            case "score": return R.drawable.ic_score;
+            case "calendar": return R.drawable.ic_calendar;
+            default: return 0;
+        }
+    }
+
     static String n(float v, int dec, String unit) { return Float.isNaN(v) ? "–" : String.format(Locale.US, "%." + dec + "f%s", v, unit); }
 
-    private void put(Canvas c, String t, float x, float y, float size, int color, Paint.Align al, Typeface f) {
-        p.setStyle(Paint.Style.FILL); p.setTypeface(f); p.setTextAlign(al); p.setTextSize(size); p.setColor(color);
-        c.drawText(t, x, y - (p.ascent() + p.descent()) / 2, p);       // y = middle of the line
+    /** y is the middle of the line. */
+    private void put(Canvas c, String t, float x, float y, float size, int color, Typeface f) {
+        p.setStyle(Paint.Style.FILL); p.setTypeface(f); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(size); p.setColor(color);
+        android.graphics.Rect b = new android.graphics.Rect();
+        p.getTextBounds("0", 0, 1, b);
+        c.drawText(t, x, y - b.exactCenterY(), p);
     }
 
     /** put(), shrunk until the text fits the width. */
-    private void fit(Canvas c, String t, float x, float y, float size, float max, int color, Paint.Align al, Typeface f, boolean bold) {
-        p.setTypeface(f); p.setTextSize(size); p.setFakeBoldText(bold && f == txt);
+    private void fit(Canvas c, String t, float x, float y, float size, float max, int color, Typeface f) {
+        p.setTypeface(f); p.setTextSize(size);
         float w = p.measureText(t);
-        put(c, t, x, y, w > max ? size * max / w : size, color, al, f);
-        p.setFakeBoldText(false);
+        put(c, t, x, y, w > max ? size * max / w : size, color, f);
     }
 
+    private static int alpha(int c, float a) { return (c & 0xffffff) | Math.round(a * 255) << 24; }
     private static int blend(int a, int b, float t) {
         return Color.rgb(Math.round(Color.red(a) * t + Color.red(b) * (1 - t)), Math.round(Color.green(a) * t + Color.green(b) * (1 - t)),
                 Math.round(Color.blue(a) * t + Color.blue(b) * (1 - t)));

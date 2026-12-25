@@ -230,6 +230,7 @@ class DirectEngine {
     this.info = {}; this.supported = new Set(); this.live = {}; this.voltage = null;
     this.dtc = {stored: [], pending: [], permanent: [], updated: null};
     this.readiness = null; this.freeze = null; this.writeUntil = 0;
+    this.len = {}; this.multi = false; this.multiBad = 0; this.quick = true; this.quickBad = 0;
     this.history = []; this.vhist = [];
     this.mode06 = null; this.mode06Req = false; this.iupr = null;
     this.batTests = store.get("batTests", []); this.batReq = false; this.batLive = null;
@@ -457,6 +458,7 @@ class DirectEngine {
     const pn = parseInt(dpn.slice(-1), 16);
     this.isCan = isNaN(pn) ? true : pn >= 6;
     this.info.can = this.isCan;
+    this.len = {}; this.multi = this.isCan; this.multiBad = 0; this.quick = true; this.quickBad = 0;
     this.log_(`Protocol ${dpn || "?"} (${this.isCan ? "CAN" : "K-line / J1850"})`);
     await this.loadSupported();
     await this.loadVehicle();
@@ -539,7 +541,46 @@ class DirectEngine {
     if (typeof v === "number" && !Number.isInteger(v)) v = +v.toFixed(unit === "V" || unit === "λ" ? 3 : 1);
     return {pid: h2(pid), name, unit, group, value: v, t: now()};
   }
-  async pollPid(pid) { const d = await this.queryPid(pid); if (d) this.answered++; if (d && PIDS[pid]) this.live[pid] = this.fmt(pid, d); }
+  got(pid, d) { this.answered++; if (PIDS[pid]) this.live[pid] = this.fmt(pid, d); }
+  async pollPid(pid) { const d = await this.queryPid(pid); if (d) { this.len[pid] = d.length; this.got(pid, d); } }
+
+  /* Several readings in one request ("010C0D" = RPM and speed). CAN cars answer up to 6 at once, which is far quicker
+   * than asking one by one over Bluetooth. A reading joins a group once its own answer has shown how long it is. Every
+   * grouped answer has to add up exactly; a car or adapter that can't do it goes back to single requests by itself. */
+  static split(msg, pids, len) {
+    const b = hexToBytes(msg), out = new Map(); let i = 1;
+    if (b[0] !== 0x41) return null;
+    while (out.size < pids.length) {
+      const p = b[i++];
+      if (!pids.includes(p) || out.has(p) || i + len[p] > b.length) return null;
+      out.set(p, b.slice(i, i += len[p]));
+    }
+    return out;
+  }
+  async askGroup(pids) {
+    const cmd = "01" + pids.map(h2).join(""), short = 1 + pids.reduce((a, p) => a + 1 + this.len[p], 0) <= 7;
+    // the last digit tells the adapter to expect one answer, so it doesn't wait for more (only for one-line answers)
+    for (const quick of short && this.quick ? [true, false] : [false]) {
+      for (const m of DirectEngine.hexjoin(await this.send(cmd + (quick ? "1" : ""), 2.5))) {
+        const r = DirectEngine.split(m, pids, this.len);
+        if (r) { if (short && !quick && this.quick) this.quickBad++; if (this.quickBad >= 3) this.quick = false; return r; }
+      }
+    }
+    return null;
+  }
+  async pollMany(pids) {
+    const known = this.multi ? pids.filter(p => this.len[p]) : [];
+    for (const p of pids) if (!known.includes(p)) await this.pollPid(p);
+    for (let i = 0; i < known.length; i += 6) {
+      const g = known.slice(i, i + 6);
+      if (g.length === 1) { await this.pollPid(g[0]); continue; }
+      const r = await this.askGroup(g);
+      if (r) { this.multiBad = 0; r.forEach((d, p) => this.got(p, d)); continue; }
+      const before = this.answered;
+      for (const p of g) await this.pollPid(p);
+      if (this.answered > before && ++this.multiBad >= 3) { this.multi = false; this.log_("Grouped requests don't work here: asking one by one"); }
+    }
+  }
 
   async readMode06() {
     if (!this.isCan) {   // pre-CAN Mode 06 uses a different, maker-defined layout
@@ -674,8 +715,14 @@ class DirectEngine {
         // RPM + speed are re-read after every two other PIDs (≈2–3× per second) so gear shifts and clutch use can be analysed
         const prio = [0x0C, 0x0D].filter(p => this.supported.has(p)), rest = fast.filter(p => !prio.includes(p));
         if (this.supported.has(0x49) && !rest.includes(0x49)) rest.push(0x49);          // accelerator pedal: throttle smoothness
-        for (let i = 0; i < rest.length; i++) { if (i % 2 === 0) for (const p of prio) await this.pollPid(p); await this.pollPid(rest[i]); }
-        for (let i = 0; i < 2 && slow.length; i++) await this.pollPid(slow[slowIdx++ % slow.length]);
+        const step = this.multi ? 6 : 2;
+        for (let i = 0; i < rest.length; i += step) {
+          await this.pollMany(prio); this.onquick?.();
+          await this.pollMany(rest.slice(i, i + step));
+        }
+        await this.pollMany(prio); this.onquick?.();
+        const next = []; for (let i = 0; i < Math.min(step, slow.length); i++) next.push(slow[slowIdx++ % slow.length]);
+        await this.pollMany(next);
         await volts();
         // Three empty rounds: the car stopped answering. Clear the readings, or the gauges would keep showing the last RPM.
         silent = this.answered ? 0 : silent + 1;

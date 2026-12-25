@@ -4,11 +4,16 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.media.browse.MediaBrowser.MediaItem;
 
 import androidx.test.core.app.ApplicationProvider;
@@ -40,18 +45,25 @@ public class CarScreenTest {
 
     private static final String EMERALD = "0a1f19-112e26-2b5548-f5f0e1-a9c0b5-7be3ac-ffb950-ff7466", KITT = "000000-0a0606-2c0f0f-ffe4e1-b0706a-39e07a-ffb020-ff2020",
             LIGHT = "eef2f6-ffffff-d5dde6-0f1720-5b6b7d-0c7c43-955b00-d4263a";
+    private static String g(String id, String t, String i, String s, String v, String u, double p, String c, String more) {
+        return "{'id':'" + id + "','k':'gauge','t':'" + t + "','i':'" + i + "','s':'" + s + "','v':'" + v + "','u':'" + u + "','p':" + p + ",'c':'" + c + "'" + more + "}";
+    }
+    private static String r(String id, String t, String s, String i, String c, String g) {
+        return "{'id':'" + id + "','k':'icon','row':1,'t':'" + t + "','s':'" + s + "','i':'" + i + "','c':'" + c + "','g':'" + g + "'}";
+    }
     /** What carPages() in car.js sends. */
     private static void pages(String theme) throws Exception {
-        CarTile.accept(("{'theme':'" + theme + "','pages':[{'id':'Drive','t':'Drive','k':'folder','items':[{'id':'dial','k':'dial'},"
-                + "{'id':'temp','s':'Coolant','k':'gauge','v':'89','u':'°C','t':'89 °C','p':0.685,'z':0.862,'c':'ok'},{'id':'volts','s':'Battery','k':'gauge','v':'14.4','u':'V','t':'14.4 V','p':0.733},"
-                + "{'id':'now','s':'Mileage now','k':'gauge','v':'16.4','u':'km/L','t':'16.4 km/L','p':0.547},{'id':'tripkm','s':'This trip','k':'number','v':'18.6','u':'km','t':'18.6 km','c':''}]},"
-                + "{'id':'Health','t':'Health','k':'folder','items':[{'id':'mil','k':'icon','t':'Check-engine light is on','s':'Look at Health on the phone when parked','v':'x','c':'bad'},"
-                + "{'id':'dtcP0171','k':'icon','t':'P0171: System too lean (Bank 1)','s':'Attention. Vacuum/intake leak','v':'!','c':'warn'},{'id':'chk1','k':'icon','t':'Coolant temperature','s':'89 °C.','v':'ok','c':'ok'},"
-                + "{'id':'mon','s':'Self-tests ready','k':'gauge','v':'7','u':'of 9','t':'7 of 9','p':0.778,'c':'warn'},{'id':'idle','s':'Idle smoothness','k':'number','v':'±12','u':'rpm','t':'Smooth','c':'ok'}]},"
-                + "{'id':'Trips','t':'Trips','k':'folder','items':[{'id':'tcost','s':'Fuel cost','k':'number','v':'₹126','u':'1.2 L','t':'₹126','c':''},{'id':'tscore','s':'Driving: Good','k':'gauge','v':'82','u':'/100','t':'82 /100','p':0.82,'c':'ok'},"
-                + "{'id':'trip1','s':'24 Dec, 34 min, 14.8 km/L','k':'number','v':'18.6','u':'km','t':'18.6 km','c':''}]},"
-                + "{'id':'More','t':'More','k':'folder','items':[{'id':'live','k':'folder','t':'All live data','s':'34 readings','v':'34','items':[{'id':'l33','s':'Barometric pressure','k':'number','v':'94','u':'kPa','t':'94 kPa','c':''}]},"
-                + "{'id':'coach','k':'folder','t':'Driving coach','s':'Tips','v':'–','items':[]},{'id':'car','k':'icon','t':'Hyundai Creta','s':'Connected','v':'i','c':''}]}]}").replace('\'', '"'));
+        CarTile.accept(("{'theme':'" + theme + "','pages':[{'id':'Drive','t':'Drive','k':'folder','items':[{'id':'dial','k':'speed','t':'Speed','s':'Gear 4','i':'drive'},{'id':'rpm','k':'rpm','t':'Engine speed','s':'Running','i':'engine'},"
+                + g("temp", "Coolant", "temp", "Normal", "89", "°C", 0.685, "ok", ",'z':0.862") + "," + g("volts", "Battery", "battery", "Charging", "14.4", "V", 0.733, "ok", "") + ","
+                + g("now", "Mileage now", "leaf", "Economical", "16.4", "km/L", 0.547, "ok", "") + ",{'id':'tripkm','k':'number','t':'This trip','i':'trips','s':'34 minutes','v':'18.6','u':'km'},"
+                + g("fuel", "Fuel", "fuel", "Fill up soon", "9", "%", 0.09, "warn", "") + "," + g("load", "Engine load", "engine", "Medium", "42", "%", 0.42, "", "") + "," + g("throttle", "Throttle", "pedal", "Accelerator", "0", "%", 0, "", "") + "]},"
+                + "{'id':'Health','t':'Health','k':'folder','items':[" + r("mil", "Check-engine light is on", "See Health on the phone when parked", "engine", "bad", "Needs attention") + ","
+                + r("dtcP0171", "P0171: System too lean (Bank 1)", "Attention. Vacuum leak", "warn", "warn", "Needs attention") + "," + g("mon", "Self-tests", "test", "Still running", "7", "of 9", 0.778, "warn", ",'g':'Tests'") + ","
+                + r("chk1", "Coolant temperature", "89 °C.", "ok", "ok", "All good") + "]},"
+                + "{'id':'Trips','t':'Trips','k':'folder','items':[{'id':'tcost','k':'number','t':'Fuel cost','i':'money','s':'This trip','v':'₹126','u':'','g':'This trip'}," + g("tscore", "Driving", "score", "Good", "82", "/100", 0.82, "ok", ",'g':'This trip'") + ","
+                + r("trip1", "18.6 km in 34 minutes", "24 Dec, 14.8 km/L", "trips", "", "Past trips") + "]},"
+                + "{'id':'More','t':'More','k':'folder','items':[{'id':'live','k':'folder','row':1,'t':'All live data','s':'34 readings','i':'list','items':[" + r("l33", "Barometric pressure", "94 kPa", "fuel", "", "Fuel") + "]},"
+                + "{'id':'coach','k':'folder','row':1,'t':'Driving coach','s':'Tips','i':'coach','items':[]}," + r("car", "Hyundai Creta", "Connected", "car", "", "") + "]}]}").replace('\'', '"'));
     }
 
     @After
@@ -63,28 +75,78 @@ public class CarScreenTest {
         try (FileOutputStream o = new FileOutputStream(new File(d, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
     }
 
-    /** Every tile, drawn from its address the way Android Auto gets it, on one sheet: a row per list, then other themes. */
-    @Test
-    public void tiles() throws Exception {
-        android.content.ContentResolver r = ApplicationProvider.getApplicationContext().getContentResolver();
-        List<List<MediaItem>> rows = new java.util.ArrayList<>();
-        pages(EMERALD);
-        for (String p : CarMediaService.PAGES) rows.add(CarMediaService.items(p, drive()));
-        rows.add(CarMediaService.items("Drive", hot()));
-        pages(KITT); rows.add(CarMediaService.items("Drive", drive())); rows.add(CarMediaService.items("Health", drive()));
-        pages(LIGHT); rows.add(CarMediaService.items("Drive", drive()));
-        int cell = CarTiles.SIZE + 20;
-        Bitmap sheet = Bitmap.createBitmap(cell * 6, cell * rows.size(), Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas c = new android.graphics.Canvas(sheet);
-        c.drawColor(0xfff2f4f8);
-        for (int y = 0; y < rows.size(); y++) for (int x = 0; x < rows.get(y).size(); x++) {
-            android.net.Uri u = rows.get(y).get(x).getDescription().getIconUri();
-            assertEquals("image/png", r.getType(u));
-            c.drawBitmap(CarTiles.draw(u, CarTiles.SIZE), x * cell + 10, y * cell + 10, null);
+    /** Roughly how Android Auto lays a page out beside the map: three tiles across, or full-width rows, with headings. */
+    private static Bitmap page(String tab, CarState s, boolean night) throws Exception {
+        Context x = ApplicationProvider.getApplicationContext();
+        int w = 1040, gap = 24, cell = (w - gap * 4) / 3, y = gap;
+        Bitmap b = Bitmap.createBitmap(w, 1500, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(night ? 0xff101316 : 0xfff2f3f7);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        String head = "";
+        int col = 0;
+        for (MediaItem i : CarMediaService.items(tab, s)) {
+            android.os.Bundle e = i.getDescription().getExtras();
+            boolean row = e.getInt("android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT") == 1;
+            String g = e.getString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT", "");
+            if ((row || !g.equals(head)) && col > 0) { col = 0; y += cell + 110; }
+            p.setColor(night ? 0xffe8eaed : 0xff202124);
+            if (!g.equals(head)) { head = g; p.setTextSize(30); c.drawText(g, gap, y + 34, p); y += 58; }
+            assertEquals("image/jpeg", x.getContentResolver().getType(i.getDescription().getIconUri()));
+            Bitmap art = CarTiles.draw(x, i.getDescription().getIconUri(), CarTiles.SIZE);
+            int size = row ? 104 : cell, left = gap + col * (cell + gap);
+            c.save();
+            Path clip = new Path(); clip.addRoundRect(left, y, left + size, y + size, size * 0.09f, size * 0.09f, Path.Direction.CW); c.clipPath(clip);
+            c.drawBitmap(art, null, new RectF(left, y, left + size, y + size), p);
+            c.restore();
+            float tx = row ? left + size + 28 : left, ty = row ? y + 44 : y + size + 40;
+            p.setTextSize(32); c.drawText(String.valueOf(i.getDescription().getTitle()), tx, ty, p);
+            p.setAlpha(170); p.setTextSize(28); c.drawText(String.valueOf(i.getDescription().getSubtitle()), tx, ty + 38, p); p.setAlpha(255);
+            if (row) y += size + 20; else if (++col == 3) { col = 0; y += cell + 110; }
         }
-        save("tiles", sheet);
-        CarTiles.draw(android.net.Uri.parse("content://" + CarTiles.AUTHORITY + "/tile?p=x&v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&z=1e99&k=nonsense"), 320);
-        CarTiles.draw(android.net.Uri.parse("content://" + CarTiles.AUTHORITY + "/dial?m=-5&r=9e9"), 320);
+        return b;
+    }
+
+    @Test
+    public void pictures() throws Exception {
+        Context x = ApplicationProvider.getApplicationContext();
+        pages(EMERALD);
+        for (String t : CarMediaService.PAGES) save("page-" + t, page(t, drive(), true));
+        save("page-Drive-day", page("Drive", drive(), false));
+        save("page-Drive-hot", page("Drive", hot(), true));
+        Bitmap six = Bitmap.createBitmap(1950, 640, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(six);
+        c.drawBitmap(CarMediaService.art(x, drive(), null), 0, 0, null);
+        c.drawBitmap(CarMediaService.art(x, hot(), null), 655, 0, null);
+        c.drawBitmap(CarMediaService.art(x, drive(), CarTile.find(CarTile.pages, "temp")), 1310, 0, null);
+        save("large", six);
+        pages(KITT); save("page-Drive-kitt", page("Drive", drive(), true));
+        save("large-kitt", CarMediaService.art(x, drive(), null));
+        pages(LIGHT); save("page-Drive-light", page("Drive", drive(), false));
+        save("large-light", CarMediaService.art(x, drive(), null));
+        for (String bad : new String[]{"/tile?p=x&v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&z=1e99&k=nonsense", "/tile?p=1e99&z=-4", "/glyph?i=../x", "/dial"})
+            CarTiles.draw(x, android.net.Uri.parse("content://" + CarTiles.AUTHORITY + bad), 320);
+    }
+
+    /** The first picture is drawn, the next request for it has to come from memory. */
+    @Test
+    public void picturesAreKept() {
+        Context x = ApplicationProvider.getApplicationContext();
+        android.net.Uri u = CarTiles.glyph("ok", "ok");
+        byte[] a = CarTiles.ready(x, u);
+        assertTrue(a.length > 1000);
+        assertSame(a, CarTiles.ready(x, CarTiles.glyph("ok", "ok")));
+    }
+
+    @Test
+    public void everySymbolExists() throws Exception {
+        String js = new String(java.nio.file.Files.readAllBytes(new File("../../car.js").toPath()), java.nio.charset.StandardCharsets.UTF_8);
+        for (String n : "drive health trips more list car temp battery leaf fuel engine pedal air sun ok warn bad info coach bell clock money test cylinder score calendar".split(" "))
+            assertTrue(n, CarPainter.id(n) != 0);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:gauge|number)\\(\"\\w+\", \"[^\"]+\", \"(\\w+)\"").matcher(js);
+        int n = 0;
+        while (m.find()) { n++; assertTrue(m.group(1), CarPainter.id(m.group(1)) != 0); }
+        assertTrue("found " + n, n > 10);
     }
 
     @Test
@@ -105,17 +167,20 @@ public class CarScreenTest {
 
     @Test
     public void lists() throws Exception {
-        assertEquals(4, CarMediaService.items(CarMediaService.ROOT, null).size());
+        List<MediaItem> tabs = CarMediaService.items(CarMediaService.ROOT, null);
+        assertEquals(4, tabs.size());
+        for (MediaItem i : tabs) assertNotNull(ApplicationProvider.getApplicationContext().getContentResolver().openInputStream(i.getDescription().getIconUri()));
         assertEquals("Loading", CarMediaService.items("Drive", drive()).get(0).getDescription().getTitle());
         pages(EMERALD);
         List<MediaItem> g = CarMediaService.items("Drive", drive());
-        assertEquals(5, g.size());
-        assertEquals("68 km/h", g.get(0).getDescription().getTitle());
-        assertEquals("89 °C", g.get(1).getDescription().getTitle());
+        assertEquals(9, g.size());
+        assertEquals("Speed", g.get(0).getDescription().getTitle());
+        assertEquals("68", g.get(0).getDescription().getIconUri().getQueryParameter("v"));
+        assertEquals("2,150", g.get(1).getDescription().getIconUri().getQueryParameter("v"));
         assertEquals("Warning", CarMediaService.items("Drive", hot()).get(0).getDescription().getSubtitle());
         assertEquals("Open OBD Dashboard on your phone", CarMediaService.items("Drive", null).get(0).getDescription().getTitle());
         assertTrue(CarMediaService.items("More", null).get(0).isBrowsable());
-        assertEquals("94 kPa", CarMediaService.items("live", drive()).get(0).getDescription().getTitle());
+        assertEquals("94 kPa", CarMediaService.items("live", drive()).get(0).getDescription().getSubtitle());
         assertEquals("Nothing here yet", CarMediaService.items("coach", drive()).get(0).getDescription().getTitle());
     }
 
@@ -123,14 +188,13 @@ public class CarScreenTest {
     public void largeView() throws Exception {
         pages(EMERALD);
         assertEquals("68 km/h · 2,140 rpm", CarMediaService.lines(drive(), null)[0]);
-        assertEquals("89 °C", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "temp"))[0]);
+        assertEquals("Coolant 89 °C", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "temp"))[0]);
         assertEquals("68 km/h · 2,140 rpm", CarMediaService.lines(drive(), CarTile.find(CarTile.pages, "temp"))[2]);
         assertEquals("Engine is too hot. Stop safely and switch it off.", CarMediaService.lines(hot(), CarTile.find(CarTile.pages, "temp"))[0]);
-        assertEquals("temp", CarMediaService.step("dial", 1));
-        assertEquals("tripkm", CarMediaService.step("dial", -1));
+        assertEquals("rpm", CarMediaService.step("dial", 1));
+        assertEquals("throttle", CarMediaService.step("dial", -1));
         assertEquals("car", CarMediaService.step("car", 1));         // folders are skipped
         assertEquals("dial", CarMediaService.step("gone", 1));
-        save("large", CarTiles.draw(CarMediaService.cover(drive(), null), 480));
     }
 
     @Test

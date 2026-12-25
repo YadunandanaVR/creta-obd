@@ -458,13 +458,13 @@ public class MainActivity extends Activity {
         /** Readings for the car screen (car.js), a few times a second. */
         @JavascriptInterface
         public void carData(String json) {
-            try { CarState.latest = new CarState(json); } catch (JSONException ignored) { }
+            try { CarState.latest = new CarState(json); CarMediaService.fresh(); } catch (JSONException ignored) { }
         }
 
         /** The car screen's pages and the phone's theme (car.js). */
         @JavascriptInterface
         public void carPages(String json) {
-            try { CarTile.accept(json); } catch (JSONException ignored) { }
+            try { CarTile.accept(json); CarMediaService.fresh(); } catch (JSONException ignored) { }
         }
 
         @JavascriptInterface

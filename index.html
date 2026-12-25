@@ -273,8 +273,8 @@
 <div id="tip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- ?v= busts browser caches when the app is updated -->
-<script src="obd-engine.js?v=23"></script>
-<script src="obd-demo.js?v=20"></script>
+<script src="obd-engine.js?v=24"></script>
+<script src="obd-demo.js?v=21"></script>
 <dialog id="infoDlg"><form method="dialog">
   <div id="infoBody"></div>
   <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn primary" value="ok">Close</button></div>
@@ -374,6 +374,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") openMore(fal
 document.querySelectorAll("#tabs button[data-t]").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b || (x.id === "moreBtn" && !!b.closest("#navMore"))));
   document.querySelectorAll("main section").forEach(s => s.classList.toggle("on", s.id === b.dataset.t));
+  if (S) render();
   scrollTo(0, 0);
   if (b.dataset.t === "write") loadLog();
 });
@@ -600,9 +601,9 @@ setBat = makeScale($("#scBat"), {min: 0, max: 100, unit: "%", zones: [[0, 40, "v
 function renderTripStrip() {
   const tr = window.TRIPS?.current, last = window.TRIPS?.index?.[0], chev = $("#tripStrip .ico").outerHTML;
   const c = (v, k) => `<span><span class="v">${v}</span><span class="k">${k}</span></span>`;
-  $("#tripStrip").innerHTML = (tr ? c(tr.distKm.toFixed(1), "km this trip") + c(Math.round(tr.durS / 60), "min") + c(tr.fuelL > 0.05 ? (tr.distKm / tr.fuelL).toFixed(1) : "–", "km/L")
+  setHtml($("#tripStrip"), (tr ? c(tr.distKm.toFixed(1), "km this trip") + c(Math.round(tr.durS / 60), "min") + c(tr.fuelL > 0.05 ? (tr.distKm / tr.fuelL).toFixed(1) : "–", "km/L")
     : last ? c(last.distKm.toFixed(1), "km last trip") + c(Math.round(last.durS / 60), "min") + c(last.kmpl ? last.kmpl.toFixed(1) : "–", "km/L")
-    : `<span class="wide k">Trips record automatically while you drive</span>`) + chev;
+    : `<span class="wide k">Trips record automatically while you drive</span>`) + chev);
 }
 $("#tripStrip").onclick = () => document.querySelector('#tabs button[data-t="trips"]').click();
 
@@ -768,15 +769,15 @@ function renderDiag() {
   $("#dtcIcon").className = "icon " + (ok ? "ok" : "bad"); $("#dtcIcon").textContent = ok ? "✓" : "!";
   $("#dtcHead").textContent = ok ? "No trouble codes" : `${all.length} trouble code${all.length > 1 ? "s" : ""} found`;
   $("#dtcSub").textContent = `Stored ${d.stored.length} · Pending ${d.pending.length} · Permanent ${d.permanent.length} · Check-engine light ${mil ? "ON" : "off"} · scanned ${new Date(d.updated * 1000).toLocaleTimeString()}`;
-  $("#dtcList").innerHTML = ok ? `<p class="muted">The engine ECU reports nothing stored, pending or permanent. The scan repeats every 20 seconds.</p>` :
+  setHtml($("#dtcList"), ok ? `<p class="muted">The engine ECU reports nothing stored, pending or permanent. The scan repeats every 20 seconds.</p>` :
     all.map(([c, kind]) => { const i = dtcInfo(c), s = SEV[i.sev];
       return `<div class="dtc"><div class="row"><span class="code">${c}</span><span class="tag ${s[0]}">${s[1]}</span><span class="tag mute">${kind}</span></div>
       <div style="margin-top:4px"><b>${esc(i.d)}</b></div>
       <div class="muted" style="margin-top:6px">Likely causes</div><ul>${i.cause.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
-      <div class="muted" style="margin-top:6px">What to do</div><ul>${i.fix.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`; }).join("");
+      <div class="muted" style="margin-top:6px">What to do</div><ul>${i.fix.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`; }).join(""));
   const r = S.readiness;
-  $("#ready").innerHTML = !r ? "–" : `<div class="muted" style="margin-bottom:6px">Ignition type: ${r.ignition}</div><table>` +
-    r.monitors.map(m => `<tr${INFO["mon:" + m.name] ? ` data-info="mon:${m.name}"` : ""}><td>${m.name}</td><td class="num"><span class="tag ${m.ready ? "ok" : "warn"}">${m.ready ? "Ready" : "Not ready"}</span></td></tr>`).join("") + "</table>";
+  setHtml($("#ready"), !r ? "–" : `<div class="muted" style="margin-bottom:6px">Ignition type: ${r.ignition}</div><table>` +
+    r.monitors.map(m => `<tr${INFO["mon:" + m.name] ? ` data-info="mon:${m.name}"` : ""}><td>${m.name}</td><td class="num"><span class="tag ${m.ready ? "ok" : "warn"}">${m.ready ? "Ready" : "Not ready"}</span></td></tr>`).join("") + "</table>");
   const f = S.freeze;
   $("#freezeCard").style.display = f ? "" : "none";
   if (f) $("#freeze").innerHTML = `<p>Snapshot captured when <b>${f.dtc}</b> was set:</p><table>` +
@@ -814,7 +815,7 @@ function healthList() {
 }
 function healthChecks() {
   const ic = {ok:"✓",warn:"!",bad:"✕",mute:"·"};
-  $("#health").innerHTML = healthList().map(o => `<div class="chk"><span class="tag ${o.lvl}">${ic[o.lvl]}</span><div><b>${o.t}</b><span class="muted">${esc(o.d)}</span></div></div>`).join("");
+  setHtml($("#health"), healthList().map(o => `<div class="chk"><span class="tag ${o.lvl}">${ic[o.lvl]}</span><div><b>${o.t}</b><span class="muted">${esc(o.d)}</span></div></div>`).join(""));
 }
 
 const SYMPTOMS = {
@@ -847,10 +848,10 @@ function renderData() {
   const q = $("#filter").value.toLowerCase(), groups = {};
   Object.values(S.live || {}).forEach(v => { if (q && !v.name.toLowerCase().includes(q)) return; (groups[v.group] ||= []).push(v); });
   if (S.voltage != null && (!q || "battery".includes(q))) (groups["Electrical"] ||= []).unshift({pid:"RV", name:"Battery voltage at OBD port", unit:"V", value:S.voltage});
-  $("#groups").innerHTML = GROUP_ORDER.filter(g => groups[g]).map(g => `<div class="card"><h2>${g}</h2><table>` +
+  setHtml($("#groups"), GROUP_ORDER.filter(g => groups[g]).map(g => `<div class="card"><h2>${g}</h2><table>` +
     groups[g].sort((a, b) => a.pid.localeCompare(b.pid)).map(v => `<tr${INFO[v.pid] ? ` data-info="${v.pid}"` : ""}><td>${esc(v.name)} <span class="pid">${v.pid}</span></td>
     <td class="num">${typeof v.value === "number" ? fmt(v.value, Number.isInteger(v.value) ? 0 : (v.unit === "V" || v.unit === "λ" ? 3 : 1)) : esc(v.value ?? "–")} <span class="muted">${v.unit}</span></td></tr>`).join("") + "</table></div>").join("")
-    || `<p class="muted">${S.connected ? "Waiting for data…" : "Not connected."}</p>`;
+    || `<p class="muted">${S.connected ? "Waiting for data…" : "Not connected."}</p>`);
 }
 let vehicleDone = "";
 function renderVehicle() {
@@ -879,6 +880,9 @@ function renderVehicle() {
 }
 
 // ------------------------------------------------------------------ main render
+// Only touch the page when the content changed: redrawing the same thing costs time and battery
+const setHtml = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
+const tabOn = id => document.getElementById(id)?.classList.contains("on");
 const runHooks = list => { for (const f of (list || [])) { try { f(); } catch (e) { console.error(e); } } };
 function render() {
   const c = S.connected;
@@ -914,8 +918,13 @@ function render() {
     el.style.display = S.live?.[m[0]] || !c ? "" : "none";
     el.querySelector(".v span").textContent = fmt(v, m[2] === "%" || m[2] === "V" || m[2] === "g/s" ? 1 : 0);
     const b = el.querySelector(".bar i"); if (b && v != null) b.style.width = Math.max(0, Math.min(100, (v - m[3]) / (m[4] - m[3]) * 100)) + "%"; });
-  drawChart(); renderDiag(); healthChecks(); renderData(); renderVehicle(); renderSymptoms();
-  renderBattery(); renderM06(); renderIUPR(); renderOdo();
+  // only the page that's open; the others are drawn when they're opened
+  const dash = tabOn("dash"), diag = tabOn("diag");
+  if (dash) drawChart();
+  if (dash || diag) renderBattery();
+  if (diag) { renderDiag(); healthChecks(); renderSymptoms(); renderM06(); renderIUPR(); }
+  if (tabOn("data")) renderData();
+  if (tabOn("vehicle")) { renderVehicle(); renderOdo(); }
   runHooks(window.RENDER_HOOKS);
   const w = S.write_armed;
   $("#modePill").classList.toggle("write", w); $("#modeTxt").textContent = w ? `Write armed ${S.write_remaining}s` : "Read-only";
@@ -960,6 +969,14 @@ async function tick() {
 }
 (async () => {
   ENGINE = await pickEngine();
+  // RPM and speed straight from the adapter, without waiting for the next full update
+  let quickAt = 0;
+  ENGINE.onquick = () => {
+    const t = Date.now(); if (!S?.live || !S.connected || t - quickAt < 120) return; quickAt = t;
+    for (const [k, p] of [["0C", 0x0C], ["0D", 0x0D]]) if (ENGINE.live[p]) S.live[k] = ENGINE.live[p];
+    if (!window.APP_BG && !document.hidden && tabOn("dash")) setCluster(L("0C"), L("0D"));
+    window.carQuick?.();
+  };
   document.body.dataset.engine = ENGINE.demo ? "demo" : ENGINE.kind;
   tick();
 })();
@@ -1192,13 +1209,14 @@ function renderBattery() {
   const KM = {"Charge (state of charge)":"SOC","Health (cranking test)":"SOH","Charging system":"CHG","Last tested":"LASTT"};
   const stat = (k, v, s, cls) => `<div class="stat" data-info="${KM[k]}"><div class="k">${k}</div><div class="v" ${cls ? `style="color:var(--${cls})"` : ""}>${v}</div><div class="s">${s}</div></div>`;
   const vc = last?.verdict === "Good" ? "ok" : last?.verdict === "Fair" ? "warn" : last?.score != null ? "bad" : null;
-  $("#batStats").innerHTML =
+  if (tabOn("diag")) $("#batStats").innerHTML =
     stat("Charge (state of charge)", lastRestV != null ? Math.round(socFromV(lastRestV)) + "%" : "–", lastRestV != null ? `resting ${lastRestV.toFixed(2)} V` : "needs engine off") +
     stat("Health (cranking test)", last?.score != null ? last.verdict : "Not tested", last?.score != null ? `score ${last.score}/100 · dip to ${last.crank_min} V` : "run the test below", vc) +
     stat("Charging system", runAvg != null ? runAvg.toFixed(2) + " V" : "–", runAvg == null ? "start engine to check" : runAvg >= 13.2 ? "charging normally" : runAvg >= 12.8 ? "smart alternator (light charge)" : "NOT charging", runAvg == null ? null : runAvg >= 12.8 ? "ok" : "bad") +
     stat("Last tested", last ? new Date(last.t * 1000).toLocaleDateString() : "never", last ? new Date(last.t * 1000).toLocaleTimeString() : "");
-  $("#batHealthMini").innerHTML = last?.score != null ? `Cranking test: <b style="color:var(--${vc})">${last.verdict}</b> (${last.score}/100)` : `<a href="#" id="goBat">Test battery health</a>`;
+  setHtml($("#batHealthMini"), last?.score != null ? `Cranking test: <b style="color:var(--${vc})">${last.verdict}</b> (${last.score}/100)` : `<a href="#" id="goBat">Test battery health</a>`);
   const gb = $("#goBat"); if (gb) gb.onclick = e => { e.preventDefault(); document.querySelector('#tabs button[data-t="diag"]').click(); };
+  if (!tabOn("diag")) return;
   // live test
   const L2 = S.bat_live, busy = S.bat_busy || (L2 && ["queued","rest","crank","after"].includes(L2.phase));
   $("#batTestBtn").disabled = busy || !S.connected;
@@ -1258,13 +1276,13 @@ function renderIUPR() {
   const u = S.iupr; if (!u) return;
   const g = n => u.find(x => x.name === n)?.value;
   const pairs = [["Catalyst B1","Catalyst B1"],["O2 sensor B1","O2 sensor B1"],["EGR/VVT","EGR/VVT"],["EVAP","EVAP"],["Rear O2 B1","Rear O2 B1"]];
-  $("#iupr").innerHTML = `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+  setHtml($("#iupr"), `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
     <div class="stat" data-info="IGN"><div class="k">Ignition cycles (ECU count)</div><div class="v">${g("Ignition cycles") ?? "–"}</div><div class="s">engine starts / key-ons counted</div></div>
     <div class="stat" data-info="OBDC"><div class="k">Drives meeting OBD conditions</div><div class="v">${g("OBD monitoring conditions met") ?? "–"}</div><div class="s">trips long enough for monitoring</div></div></div>
     <table style="margin-top:10px"><tr><th>Monitor</th><th class="num">Ran</th><th class="num">Opportunities</th><th class="num">Ratio</th></tr>` +
     pairs.map(([n]) => { const c = g(n + " completions"), d = g(n + " conditions"); if (c == null || d == null || (!c && !d)) return "";
       const r = d ? c / d : 0; return `<tr><td>${n}</td><td class="num">${c}</td><td class="num">${d}</td><td class="num"><span class="tag ${r >= 0.336 ? "ok" : "warn"}">${r.toFixed(2)}</span></td></tr>`; }).join("") +
-    `</table><p class="muted" style="font-size:12px">A ratio of 0.336 or more means the monitor runs often enough (regulatory minimum). A low ratio usually just means lots of very short trips.</p>`;
+    `</table><p class="muted" style="font-size:12px">A ratio of 0.336 or more means the monitor runs often enough (regulatory minimum). A low ratio usually just means lots of very short trips.</p>`);
 }
 
 // ------------------------------------------------------------------ odometer
@@ -1278,7 +1296,7 @@ function estOdo() {
 function renderOdo() {
   const e = ecuKm(), st = VEH(), est = estOdo();
   const diff = st.odo_ref_km && st.ecu_ref_km ? ((st.ecu_ref_km / st.odo_ref_km - 1) * 100) : null;
-  $("#odoInfo").innerHTML = `
+  setHtml($("#odoInfo"), `
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
       <div class="stat" data-info="31"><div class="k">ECU distance counter (PID 0x31)</div><div class="v">${e != null ? e.toLocaleString() + " km" : "–"}</div><div class="s">distance since codes were last cleared</div></div>
       <div class="stat" data-info="ODO"><div class="k">Odometer (estimated)</div><div class="v">${est ? est.odo.toLocaleString() + " km" : "–"}</div><div class="s">${est ? `calibrated at ${st.odo_ref_km.toLocaleString()} km` : "enter your cluster reading below"}</div></div>
@@ -1294,7 +1312,7 @@ function renderOdo() {
         <li>It resets to 0 whenever codes are cleared (Mode 04) and tops out at 65,535 km.</li>
       </ul>
       Enter your cluster odometer and press Calibrate. The dashboard then shows a live estimated odometer that tracks your cluster.
-    </div>`;
+    </div>`);
 }
 $("#odoSave").onclick = async () => {
   const v = parseInt($("#odoIn").value.replace(/[^\d]/g, ""), 10), e = ecuKm();
@@ -1471,14 +1489,19 @@ async function loadLog() { const t = await ENGINE.writelog(); $("#wlog").textCon
 if ("serviceWorker" in navigator && location.protocol === "https:" && !OBD.isNativeApp()) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 <script src="trips.js?v=24"></script>
-<script src="car.js?v=26"></script>
+<script src="car.js?v=27"></script>
 <script src="update.js?v=27"></script>
 <script src="background.js?v=25"></script>
 <script src="driving.js?v=24"></script>
-<script src="hood.js?v=24"></script>
+<script src="hood.js?v=25"></script>
 <script src="hidden.js?v=20"></script>
 <script src="extras.js?v=24"></script>
-<!-- realistic WebGL "Under the hood" view; if the CDN can't be reached it simply doesn't load and the CSS engine stays -->
-<script type="module" src="hood3d.js?v=24"></script>
+<!-- realistic WebGL "Under the hood" view, loaded when the 3D page is first opened. If it can't be reached, the CSS engine is used -->
+<script>
+document.querySelector('#tabs button[data-t="hood"]').addEventListener("click", () => {
+  window.HOOD3D_LOADING = true;
+  import("./hood3d.js?v=25").catch(e => console.warn("3D view not available", e)).finally(() => { window.HOOD3D_LOADING = false; });
+}, {once: true});
+</script>
 </body>
 </html>
