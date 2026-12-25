@@ -76,10 +76,34 @@ public class CarScreenTest {
         assertEquals(3, CarMediaService.items(CarMediaService.ROOT, null).size());
         List<MediaItem> g = CarMediaService.items("Gauges", drive());
         assertEquals("68 km/h", g.get(0).getDescription().getTitle());
-        assertEquals("2,140 rpm", g.get(1).getDescription().getTitle());
-        assertEquals("89°C", g.get(2).getDescription().getTitle());
+        assertEquals("2,140 rpm", g.get(0).getDescription().getSubtitle());
+        assertEquals("89°C", g.get(1).getDescription().getTitle());
         assertEquals("Warning", CarMediaService.items("Trip", hot()).get(0).getDescription().getSubtitle());
         assertEquals("Open OBD Dashboard on your phone", CarMediaService.items("Engine", null).get(0).getDescription().getTitle());
+    }
+
+    /** Every tile, fetched the way Android Auto does it, on one sheet: a row per list. */
+    @Test
+    public void tiles() throws Exception {
+        new File("build/car-screens").mkdirs();
+        android.content.ContentResolver r = ApplicationProvider.getApplicationContext().getContentResolver();
+        List<List<MediaItem>> rows = java.util.Arrays.asList(CarMediaService.items("Gauges", drive()), CarMediaService.items("Engine", drive()),
+                CarMediaService.items("Trip", drive()), CarMediaService.items("Gauges", hot()), CarMediaService.items("Engine", hot()),
+                CarMediaService.items("Gauges", new CarState("{\"connected\":true}")));
+        int cell = CarTiles.SIZE + 20;
+        Bitmap sheet = Bitmap.createBitmap(cell * 6, cell * rows.size(), Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(sheet);
+        c.drawColor(0xfff2f4f8);
+        for (int y = 0; y < rows.size(); y++) for (int x = 0; x < rows.get(y).size(); x++) {
+            android.net.Uri u = rows.get(y).get(x).getDescription().getIconUri();
+            assertEquals("image/png", r.getType(u));
+            Bitmap b = CarTiles.draw(u);
+            assertEquals(CarTiles.SIZE, b.getWidth());
+            c.drawBitmap(b, x * cell + 10, y * cell + 10, null);
+        }
+        CarTiles.draw(android.net.Uri.parse("content://" + CarTiles.AUTHORITY + "/tile?p=x&v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&z=1e99"));   // nonsense is harmless
+        CarTiles.draw(android.net.Uri.parse("content://" + CarTiles.AUTHORITY + "/dial?m=-5&r=9e9"));
+        try (FileOutputStream o = new FileOutputStream(new File("build/car-screens/tiles.png"))) { sheet.compress(Bitmap.CompressFormat.PNG, 100, o); }
     }
 
     @Test

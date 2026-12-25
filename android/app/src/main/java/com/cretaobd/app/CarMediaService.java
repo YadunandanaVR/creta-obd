@@ -7,6 +7,7 @@ import android.media.MediaMetadata;
 import android.media.browse.MediaBrowser.MediaItem;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -74,7 +75,16 @@ public class CarMediaService extends MediaBrowserService {
     @Override
     public BrowserRoot onGetRoot(String pkg, int uid, Bundle hints) {
         String[] owner = getPackageManager().getPackagesForUid(uid);
-        return ANDROID_AUTO.equals(pkg) && owner != null && Arrays.asList(owner).contains(pkg) ? new BrowserRoot(ROOT, null) : null;
+        return ANDROID_AUTO.equals(pkg) && owner != null && Arrays.asList(owner).contains(pkg) ? new BrowserRoot(ROOT, grid()) : null;
+    }
+
+    /** Ask for pictures side by side instead of a list. */
+    private static Bundle grid() {
+        Bundle b = new Bundle();
+        b.putBoolean("android.media.browse.CONTENT_STYLE_SUPPORTED", true);
+        b.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 2);
+        b.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 2);
+        return b;
     }
 
     @Override
@@ -87,27 +97,37 @@ public class CarMediaService extends MediaBrowserService {
     static List<MediaItem> items(String parent, CarState s) {
         List<MediaItem> l = new ArrayList<>();
         if (ROOT.equals(parent)) {
-            for (String p : PAGES) l.add(item(p, p, null, MediaItem.FLAG_BROWSABLE));
+            for (String p : PAGES) l.add(item(p, p, null, null, MediaItem.FLAG_BROWSABLE));
             return l;
         }
         int page = pageOf(parent);
         if (!live(s)) {
             String[] m = message(s);
-            l.add(item(PAGES[page] + "/0", m[0], m[1], MediaItem.FLAG_PLAYABLE));
+            l.add(item(PAGES[page] + "/0", m[0], m[1], CarTiles.number("OBD", "", ""), MediaItem.FLAG_PLAYABLE));
             return l;
         }
-        if (!s.warn.isEmpty()) l.add(item(PAGES[page] + "/warn", s.warn, "Warning", MediaItem.FLAG_PLAYABLE));
-        if (page == 0) {
-            l.add(item("Gauges/speed", CarPainter.n(s.speed, 0, " km/h"), "Speed", MediaItem.FLAG_PLAYABLE));
-            l.add(item("Gauges/rpm", rpm(s), s.gear.isEmpty() ? "Engine speed" : "Engine speed, gear " + s.gear, MediaItem.FLAG_PLAYABLE));
-        }
+        if (!s.warn.isEmpty()) l.add(item(PAGES[page] + "/warn", s.warn, "Warning", CarTiles.alert(), MediaItem.FLAG_PLAYABLE));
+        if (page == 0) l.add(item("Gauges/dial", CarPainter.n(s.speed, 0, " km/h"), rpm(s), CarTiles.dial(s), MediaItem.FLAG_PLAYABLE));
         String[][] t = CarPainter.values(s, page);
-        for (int i = 0; i < 4; i++) l.add(item(PAGES[page] + "/" + i, t[1][i], t[0][i], MediaItem.FLAG_PLAYABLE));
+        Uri[] art = pictures(s, page);
+        for (int i = 0; i < 4; i++) l.add(item(PAGES[page] + "/" + i, t[1][i], t[0][i], art[i], MediaItem.FLAG_PLAYABLE));
         return l;
     }
 
-    private static MediaItem item(String id, String title, String sub, int flag) {
-        return new MediaItem(new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(sub).build(), flag);
+    private static Uri[] pictures(CarState s, int page) {
+        float no = Float.NaN;
+        if (page == 1) return new Uri[]{CarTiles.gauge(s.load, 0, 100, no, 0, "%", ""), CarTiles.gauge(s.throttle, 0, 100, no, 0, "%", ""),
+                CarTiles.gauge(s.air, -10, 80, no, 0, "°C", ""), CarTiles.number(s.codes == 0 ? "OK" : String.valueOf(s.codes), s.codes == 0 ? "no codes" : s.codes == 1 ? "code" : "codes", s.codes == 0 ? "ok" : "bad")};
+        if (page == 2) return new Uri[]{CarTiles.number(s.hasTrip ? CarPainter.n(s.tripKm, 1, "") : "–", "km", ""), CarTiles.number(s.hasTrip ? String.valueOf(s.tripMin) : "–", "min", ""),
+                CarTiles.gauge(s.hasTrip ? s.tripKmpl : no, 0, 30, no, 1, "km/L", ""), CarTiles.number(s.tripCost.isEmpty() ? "–" : s.tripCost, "fuel", "")};
+        String heat = Float.isNaN(s.temp) ? "" : s.temp >= s.tempHot ? "bad" : s.temp >= s.tempHot - 7 ? "warn" : s.temp >= s.tempWarm ? "ok" : "";
+        return new Uri[]{CarTiles.gauge(s.temp, 0, s.tempHot + 18, s.tempHot, 0, "°C", heat), CarTiles.gauge(s.volts, 10, 16, no, 1, "V", ""),
+                CarTiles.gauge(s.kmplNow, 0, 30, no, 1, "km/L", ""), CarTiles.number(s.hasTrip ? CarPainter.n(s.tripKm, 1, "") : "–", "km", "")};
+    }
+
+    private static MediaItem item(String id, String title, String sub, Uri art, int flag) {
+        return new MediaItem(new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(sub).setIconUri(art)
+                .setExtras(flag == MediaItem.FLAG_BROWSABLE ? grid() : null).build(), flag);
     }
     private static String text(List<MediaItem> l) {
         StringBuilder b = new StringBuilder();

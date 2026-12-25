@@ -39,6 +39,34 @@ final class CarPainter {
         }
     }
 
+    /** One reading as a small round gauge. part is 0 to 1, or NaN for a plain number; red marks where trouble starts (2 = never). */
+    void tile(Canvas c, float size, float part, float red, String value, String unit, String colour) {
+        palette(true);
+        c.drawColor(panel);
+        int col = "bad".equals(colour) ? bad : "warn".equals(colour) ? warn : "ok".equals(colour) ? ok : text;
+        float mid = size / 2;
+        if (Float.isNaN(part)) {
+            fit(c, value, mid, size * 0.46f, size * 0.34f, size * 0.84f, col, Paint.Align.CENTER, num, true);
+            put(c, unit, mid, size * 0.72f, size * 0.11f, muted, Paint.Align.CENTER, txt);
+            return;
+        }
+        float w = size * 0.085f, r = size * 0.39f, cy = size * 0.53f;
+        RectF o = new RectF(mid - r, cy - r, mid + r, cy + r);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(w); p.setStrokeCap(Paint.Cap.BUTT);
+        p.setColor(track); c.drawArc(o, 135, 270, false, p);
+        if (red < 1) { p.setColor(blend(bad, track, 0.5f)); c.drawArc(o, 135 + 270 * red, 270 * (1 - red), false, p); }
+        if (part > 0) { p.setColor(col); c.drawArc(o, 135, 270 * Math.min(1, part), false, p); }
+        fit(c, value, mid, cy - size * 0.02f, size * 0.27f, r * 1.55f, col, Paint.Align.CENTER, num, true);
+        put(c, unit, mid, cy + size * 0.19f, size * 0.1f, muted, Paint.Align.CENTER, txt);
+    }
+
+    /** A warning sign. */
+    void alert(Canvas c, float size) {
+        palette(true);
+        c.drawColor(bad);
+        put(c, "!", size / 2, size * 0.5f, size * 0.7f, bg, Paint.Align.CENTER, num);
+    }
+
     /** The four readings of a page: names, then values. */
     static String[][] values(CarState s, int view) {
         if (view == ENGINE) return new String[][]{{"Engine load", "Throttle", "Intake air", "Fault codes"},

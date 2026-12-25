@@ -122,14 +122,14 @@ Builds up to 16 were signed with throwaway keys, so moving from them needs one l
 
 ## On the car's own screen (Android Auto)
 
-The Android app can show live readings on the car display, **also while driving**, and the phone can stay locked in your pocket. It looks like a music app: the live rev and speed dial takes the place of the album cover, with the readings as text beside it. **Next** and **previous** switch between **Gauges**, **Engine** and **Trip**, and each page is also available as a list. Overheating, a check-engine light and a battery that isn't charging come first, with a red frame. The car screen only shows readings. It can't clear codes or send anything to the car.
+The Android app can show live readings on the car display, **also while driving**, and the phone can stay locked in your pocket. It looks like a music app: the live rev and speed dial takes the place of the album cover, with the readings as text beside it. **Next** and **previous** switch between **Gauges**, **Engine** and **Trip**, and each page is also available as a set of gauge tiles. Tap a tile for the large dial. Overheating, a check-engine light and a battery that isn't charging come first, with a red frame. The car screen only shows readings. It can't clear codes or send anything to the car.
 
 1. Open OBD Dashboard on the phone and connect to the adapter once.
 2. Android Auto settings → tap **Version** about 10 times → ⋮ → **Developer settings** → turn on **Unknown sources**.
 3. Android Auto settings → **Customize launcher** → tick **OBD Dashboard**.
 4. Before driving, open OBD Dashboard on the phone. Then open it on the car screen and tap a reading.
 
-Readings refresh about once a second. The app plays no sound of its own.
+Android Auto decides how the screen is shared with the map; an app can't change that. The large dial refreshes about once a second, the tiles every two seconds. The app plays no sound of its own.
 
 **Why a media app?** Android Auto takes full-screen gauges while driving only from Google Play, and closes "parked apps" when the car moves. Media apps are the only kind from outside Google Play that can show this while driving. Google may change that.
 

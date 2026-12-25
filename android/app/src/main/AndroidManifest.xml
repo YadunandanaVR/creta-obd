@@ -50,6 +50,8 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- the gauge pictures in the car's lists; Android Auto needs to open them -->
+        <provider android:name=".CarTiles" android:authorities="com.cretaobd.app.car" android:exported="true" />
         <!-- shares exported reports / CSV files with other apps (Drive, WhatsApp, Gmail…) -->
         <provider
             android:name="androidx.core.content.FileProvider"
