@@ -2,23 +2,23 @@ package com.cretaobd.app;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.RectF;
-
+import android.content.Context;
 import android.content.Intent;
-import android.view.View;
+import android.graphics.Bitmap;
+import android.media.browse.MediaBrowser.MediaItem;
+import android.media.session.MediaController;
 
 import androidx.test.core.app.ApplicationProvider;
 
+import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowSystemClock;
@@ -26,6 +26,7 @@ import org.robolectric.shadows.ShadowSystemClock;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.time.Duration;
+import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -38,26 +39,19 @@ public class CarScreenTest {
         return new CarState("{" + BASE + "\"rpm\":6830,\"speed\":124,\"gear\":3,\"temp\":116,\"codes\":2,\"warn\":\"Engine is too hot. Stop safely and switch it off.\"}");
     }
 
-    private void shot(String name, int w, int h, RectF area, CarState s, int view, boolean dark) throws Exception {
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        String[] m = CarActivity.message(s);
-        new CarPainter().draw(new Canvas(b), area, s, s == null || Float.isNaN(s.rpm) ? 0 : s.rpm, view, dark, m[0], m[1]);
-        File d = new File("build/car-screens");
-        d.mkdirs();
-        try (FileOutputStream o = new FileOutputStream(new File(d, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
-    }
+    @After
+    public void clear() { CarState.latest = null; }
 
     @Test
     public void pictures() throws Exception {
-        RectF wide = new RectF(0, 100, 1920, 720), std = new RectF(0, 80, 800, 480), split = new RectF(0, 80, 560, 720);
-        shot("wide-drive", 1920, 720, wide, drive(), CarPainter.GAUGES, true);
-        shot("wide-engine", 1920, 720, wide, drive(), CarPainter.ENGINE, true);
-        shot("wide-trip-day", 1920, 720, wide, drive(), CarPainter.TRIP, false);
-        shot("wide-hot", 1920, 720, wide, hot(), CarPainter.GAUGES, true);
-        shot("wide-hot-day", 1920, 720, wide, hot(), CarPainter.ENGINE, false);
-        shot("small-drive", 800, 480, std, drive(), CarPainter.GAUGES, true);
-        shot("split-drive", 560, 720, split, drive(), CarPainter.GAUGES, true);
-        shot("wide-nophone", 1920, 720, wide, null, CarPainter.GAUGES, true);
+        CarState[] s = {drive(), drive(), drive(), hot(), null};
+        String[] name = {"gauges", "engine", "trip", "hot", "nophone"};
+        for (int i = 0; i < s.length; i++) {
+            Bitmap b = CarMediaService.cover(new CarPainter(), s[i], i < 3 ? i : 0);
+            File d = new File("build/car-screens");
+            d.mkdirs();
+            try (FileOutputStream o = new FileOutputStream(new File(d, name[i] + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        }
     }
 
     @Test
@@ -65,7 +59,8 @@ public class CarScreenTest {
         CarState s = new CarState("{\"connected\":true,\"rpm\":null,\"speed\":null,\"trip\":null,\"gear\":null}");
         assertTrue(Float.isNaN(s.rpm)); assertTrue(Float.isNaN(s.speed));
         assertEquals("", s.gear); assertFalse(s.hasTrip);
-        shot("wide-blank", 1920, 720, new RectF(0, 100, 1920, 720), s, CarPainter.TRIP, true);
+        assertEquals("– · – rpm", CarMediaService.lines(s, 0)[0]);
+        CarMediaService.cover(new CarPainter(), s, 2);
     }
 
     @Test
@@ -76,37 +71,33 @@ public class CarScreenTest {
         assertNull(CarState.fresh());
     }
 
-    private void screen(String name, CarState s, int tab) throws Exception {
-        CarState.latest = s;
-        try (ActivityController<CarActivity> c = Robolectric.buildActivity(CarActivity.class).setup()) {
-            View v = c.get().findViewById(android.R.id.content);
-            if (tab >= 0) {
-                java.util.ArrayList<View> found = new java.util.ArrayList<>();
-                v.findViewsWithText(found, new String[]{"Gauges", "Engine", "Trip"}[tab], View.FIND_VIEWS_WITH_TEXT);
-                found.get(0).performClick();
-            }
-            org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS);
-            Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
-            v.draw(new Canvas(b));
-            File d = new File("build/car-screens");
-            d.mkdirs();
-            try (FileOutputStream o = new FileOutputStream(new File(d, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
-        } finally { CarState.latest = null; }
+    @Test
+    public void lists() throws Exception {
+        assertEquals(3, CarMediaService.items(CarMediaService.ROOT, null).size());
+        List<MediaItem> g = CarMediaService.items("Gauges", drive());
+        assertEquals("68 km/h", g.get(0).getDescription().getTitle());
+        assertEquals("2,140 rpm", g.get(1).getDescription().getTitle());
+        assertEquals("89°C", g.get(2).getDescription().getTitle());
+        assertEquals("Warning", CarMediaService.items("Trip", hot()).get(0).getDescription().getSubtitle());
+        assertEquals("Open OBD Dashboard on your phone", CarMediaService.items("Engine", null).get(0).getDescription().getTitle());
     }
 
     @Test
-    @Config(sdk = 34, qualifiers = "w1280dp-h480dp-land-night-mdpi")
-    public void wholeScreen() throws Exception {
-        screen("app-drive", drive(), 0);
-        screen("app-engine", hot(), 1);
-        screen("app-nophone", null, -1);
+    public void nowPlayingFollowsTheCar() throws Exception {
+        CarMediaService m = Robolectric.buildService(CarMediaService.class).create().get();
+        MediaController c = new MediaController(m, m.getSessionToken());
+        MediaController.TransportControls t = c.getTransportControls();
+        assertNotNull(t);
+        CarState.latest = drive();
+        assertEquals("68 km/h · 2,140 rpm", CarMediaService.lines(CarState.fresh(), 0)[0]);
+        assertEquals("Engine is too hot. Stop safely and switch it off.", CarMediaService.lines(hot(), 1)[0]);
+        assertEquals(1, CarMediaService.pageOf("Engine/2"));
+        assertNull(m.onGetRoot("some.other.app", 12345, null));      // only Android Auto may read the car's data
     }
 
     @Test
-    public void androidAutoCanFindTheCarScreen() {
-        android.content.Context c = ApplicationProvider.getApplicationContext();
-        Intent i = new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.CAR_LAUNCHER").setPackage(c.getPackageName());
-        assertEquals(1, c.getPackageManager().queryIntentActivities(i, 0).size());
-        assertEquals(android.content.pm.ApplicationInfo.CATEGORY_GAME, c.getApplicationInfo().category);
+    public void androidAutoCanFindIt() {
+        Context c = ApplicationProvider.getApplicationContext();
+        assertEquals(1, c.getPackageManager().queryIntentServices(new Intent("android.media.browse.MediaBrowserService").setPackage(c.getPackageName()), 0).size());
     }
 }

@@ -26,7 +26,6 @@
         android:label="OBD Dashboard"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
-        android:appCategory="game"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -44,21 +43,13 @@
             android:stopWithTask="true"
             android:foregroundServiceType="connectedDevice|location" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
-        <!-- The car's own display: an Android Auto "parked app" (CarActivity). Don't add a CarAppService or a media
-             service: Android Auto would hide the app or open that instead. -->
-        <activity
-            android:name=".CarActivity"
-            android:exported="true"
-            android:launchMode="singleTask"
-            android:taskAffinity="com.cretaobd.app.car"
-            android:excludeFromRecents="true"
-            android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|touchscreen|colorMode|fontScale">
+        <!-- The car's own display while driving: an Android Auto media app (CarMediaService) -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <service android:name=".CarMediaService" android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.CAR_LAUNCHER" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
-        </activity>
+        </service>
         <!-- shares exported reports / CSV files with other apps (Drive, WhatsApp, Gmail…) -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -122,16 +122,16 @@ Builds up to 16 were signed with throwaway keys, so moving from them needs one l
 
 ## On the car's own screen (Android Auto)
 
-While the car is parked, the Android app can show the gauges on the car display: speed, revs, gear, coolant, battery, mileage and the current trip, in large figures with day and night colours. Three tabs switch between **Gauges**, **Engine** and **Trip**. Overheating, a check-engine light and a battery that isn't charging show as a red bar. The car screen only shows readings. It can't clear codes or send anything to the car.
-
-It needs Android 15 or newer on the phone.
+The Android app can show live readings on the car display, **also while driving**, and the phone can stay locked in your pocket. It looks like a music app: the live rev and speed dial takes the place of the album cover, with the readings as text beside it. **Next** and **previous** switch between **Gauges**, **Engine** and **Trip**, and each page is also available as a list. Overheating, a check-engine light and a battery that isn't charging come first, with a red frame. The car screen only shows readings. It can't clear codes or send anything to the car.
 
 1. Open OBD Dashboard on the phone and connect to the adapter once.
 2. Android Auto settings → tap **Version** about 10 times → ⋮ → **Developer settings** → turn on **Unknown sources**.
 3. Android Auto settings → **Customize launcher** → tick **OBD Dashboard**.
-4. Open OBD Dashboard on the phone, then open it on the car screen.
+4. Before driving, open OBD Dashboard on the phone. Then open it on the car screen and tap a reading.
 
-**Android Auto closes it when the car moves.** That's its rule for "parked apps", the only kind with its own screen that it accepts from outside Google Play. Trips keep recording on the phone. Google may stop Android Auto from listing such apps.
+Readings refresh about once a second. The app plays no sound of its own.
+
+**Why a media app?** Android Auto takes full-screen gauges while driving only from Google Play, and closes "parked apps" when the car moves. Media apps are the only kind from outside Google Play that can show this while driving. Google may change that.
 
 ## Trips, mileage & cost
 
@@ -264,7 +264,7 @@ obd-engine.js     OBD engine: ELM327 protocol, PID decoding, DTCs, Mode 06/09, b
                   read-only guard, Web Serial + Android-bridge transports, link quality, UDS reads
 obd-demo.js       Simulated ELM327 + ECUs for ?demo= modes and testing
 trips.js          Trip logbook, fuel model, GPS, missed-reading repair, fill-up calibration
-car.js            Readings for the Android Auto screen (drawn by CarActivity / CarPainter in android/)
+car.js            Readings for the Android Auto screen (shown by CarMediaService / CarPainter in android/)
 update.js         App update screen (Updater.java in android/ does the work)
 background.js     Recording with the phone locked (Android service control, screen wake lock on the web)
 driving.js        Driving coach (gear learning, clutch/shift/brake analysis, scores)

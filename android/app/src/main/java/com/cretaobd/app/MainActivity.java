@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
     private volatile boolean background;      // the dashboard asked to stay alive (RecorderService)
     private boolean visible = true;
 
-    // ---------------------------------------------------------------- gauges on the car display (CarActivity)
+    // ---------------------------------------------------------------- gauges on the car display (CarMediaService)
     private static MainActivity current;      // main thread only
     private static boolean carShown;
     static boolean alive() { return current != null; }
