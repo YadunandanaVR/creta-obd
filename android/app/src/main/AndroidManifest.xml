@@ -20,15 +20,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-    <!-- Android Auto: a "navigation" app gets a surface to draw the live gauges on (CarDashService) -->
-    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
-    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="true" />
 
     <application
         android:label="OBD Dashboard"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
+        android:appCategory="game"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -46,14 +44,21 @@
             android:stopWithTask="true"
             android:foregroundServiceType="connectedDevice|location" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
-        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
-        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
-        <service android:name=".CarDashService" android:exported="true">
+        <!-- The car's own display: an Android Auto "parked app" (CarActivity). Don't add a CarAppService or a media
+             service: Android Auto would hide the app or open that instead. -->
+        <activity
+            android:name=".CarActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.cretaobd.app.car"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|touchscreen|colorMode|fontScale">
             <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.NAVIGATION" />
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
             </intent-filter>
-        </service>
+        </activity>
         <!-- shares exported reports / CSV files with other apps (Drive, WhatsApp, Gmail…) -->
         <provider
             android:name="androidx.core.content.FileProvider"

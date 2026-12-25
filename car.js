@@ -1,5 +1,5 @@
 /* Car screen (Android Auto). The phone keeps reading the car; this sends the few readings a driver needs to the
- * app's native car screen (CarDashService), which draws them. One way only: nothing on the car screen can send
+ * app's native car screen (CarActivity), which draws them. One way only: nothing on the car screen can send
  * a command to the car. */
 "use strict";
 window.RECORD_HOOKS = window.RECORD_HOOKS || [];

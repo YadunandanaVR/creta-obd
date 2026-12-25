@@ -9,14 +9,16 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.RectF;
 
-import androidx.car.app.model.ActionStrip;
-import androidx.car.app.navigation.model.NavigationTemplate;
-import androidx.car.app.testing.TestCarContext;
+import android.content.Intent;
+import android.view.View;
+
 import androidx.test.core.app.ApplicationProvider;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowSystemClock;
@@ -38,7 +40,7 @@ public class CarScreenTest {
 
     private void shot(String name, int w, int h, RectF area, CarState s, int view, boolean dark) throws Exception {
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        String[] m = CarDashService.DashScreen.message(s);
+        String[] m = CarActivity.message(s);
         new CarPainter().draw(new Canvas(b), area, s, s == null || Float.isNaN(s.rpm) ? 0 : s.rpm, view, dark, m[0], m[1]);
         File d = new File("build/car-screens");
         d.mkdirs();
@@ -74,13 +76,37 @@ public class CarScreenTest {
         assertNull(CarState.fresh());
     }
 
+    private void screen(String name, CarState s, int tab) throws Exception {
+        CarState.latest = s;
+        try (ActivityController<CarActivity> c = Robolectric.buildActivity(CarActivity.class).setup()) {
+            View v = c.get().findViewById(android.R.id.content);
+            if (tab >= 0) {
+                java.util.ArrayList<View> found = new java.util.ArrayList<>();
+                v.findViewsWithText(found, new String[]{"Gauges", "Engine", "Trip"}[tab], View.FIND_VIEWS_WITH_TEXT);
+                found.get(0).performClick();
+            }
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS);
+            Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+            v.draw(new Canvas(b));
+            File d = new File("build/car-screens");
+            d.mkdirs();
+            try (FileOutputStream o = new FileOutputStream(new File(d, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        } finally { CarState.latest = null; }
+    }
+
     @Test
-    public void onlyButtonWithoutThePhoneIsStart() {
-        TestCarContext c = TestCarContext.createCarContext(ApplicationProvider.getApplicationContext());
-        NavigationTemplate t = (NavigationTemplate) new CarDashService.DashScreen(c).onGetTemplate();
-        ActionStrip strip = t.getActionStrip();
-        assertEquals(1, strip.getActions().size());
-        assertEquals("Start", strip.getActions().get(0) instanceof androidx.car.app.model.Action
-                ? ((androidx.car.app.model.Action) strip.getActions().get(0)).getTitle().toString() : "");
+    @Config(sdk = 34, qualifiers = "w1280dp-h480dp-land-night-mdpi")
+    public void wholeScreen() throws Exception {
+        screen("app-drive", drive(), 0);
+        screen("app-engine", hot(), 1);
+        screen("app-nophone", null, -1);
+    }
+
+    @Test
+    public void androidAutoCanFindTheCarScreen() {
+        android.content.Context c = ApplicationProvider.getApplicationContext();
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.CAR_LAUNCHER").setPackage(c.getPackageName());
+        assertEquals(1, c.getPackageManager().queryIntentActivities(i, 0).size());
+        assertEquals(android.content.pm.ApplicationInfo.CATEGORY_GAME, c.getApplicationInfo().category);
     }
 }

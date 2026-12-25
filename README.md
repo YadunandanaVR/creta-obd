@@ -122,14 +122,16 @@ Builds up to 16 were signed with throwaway keys, so moving from them needs one l
 
 ## On the car's own screen (Android Auto)
 
-The Android app can show the gauges on the car display, so the phone stays in your pocket: speed, revs, gear, coolant, battery, mileage and the current trip, in large figures with day and night colours. One button switches between **Gauges**, **Engine** and **Trip**. Overheating, a check-engine light and a battery that isn't charging show as a red bar. The car screen only shows readings. It can't clear codes or send anything to the car.
+While the car is parked, the Android app can show the gauges on the car display: speed, revs, gear, coolant, battery, mileage and the current trip, in large figures with day and night colours. Three tabs switch between **Gauges**, **Engine** and **Trip**. Overheating, a check-engine light and a battery that isn't charging show as a red bar. The car screen only shows readings. It can't clear codes or send anything to the car.
+
+It needs Android 15 or newer on the phone.
 
 1. Open OBD Dashboard on the phone and connect to the adapter once.
 2. Android Auto settings → tap **Version** about 10 times → ⋮ → **Developer settings** → turn on **Unknown sources**.
 3. Android Auto settings → **Customize launcher** → tick **OBD Dashboard**.
-4. Before driving, open OBD Dashboard on the phone, then open it on the car screen. The phone can be locked after that.
+4. Open OBD Dashboard on the phone, then open it on the car screen.
 
-Google Maps keeps giving directions while the gauges are open. The app isn't on Google Play, and Google may stop Android Auto from listing such apps.
+**Android Auto closes it when the car moves.** That's its rule for "parked apps", the only kind with its own screen that it accepts from outside Google Play. Trips keep recording on the phone. Google may stop Android Auto from listing such apps.
 
 ## Trips, mileage & cost
 
@@ -262,7 +264,7 @@ obd-engine.js     OBD engine: ELM327 protocol, PID decoding, DTCs, Mode 06/09, b
                   read-only guard, Web Serial + Android-bridge transports, link quality, UDS reads
 obd-demo.js       Simulated ELM327 + ECUs for ?demo= modes and testing
 trips.js          Trip logbook, fuel model, GPS, missed-reading repair, fill-up calibration
-car.js            Readings for the Android Auto screen (drawn by CarDashService / CarPainter in android/)
+car.js            Readings for the Android Auto screen (drawn by CarActivity / CarPainter in android/)
 update.js         App update screen (Updater.java in android/ does the work)
 background.js     Recording with the phone locked (Android service control, screen wake lock on the web)
 driving.js        Driving coach (gear learning, clutch/shift/brake analysis, scores)
