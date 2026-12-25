@@ -111,7 +111,7 @@ final class CarPainter {
         base(c, size, size, alarm || over ? bad : ok, size * 0.4f);
         c.save();
         if (alarm) c.scale(0.92f, 0.92f, size / 2, size / 2);           // room for the frame
-        float mid = size / 2, r = size * 0.43f, cy = size * 0.525f, w = size * 0.075f;
+        float mid = size / 2, r = size * 0.41f, cy = size * 0.515f, w = size * 0.075f;
         arc(c, mid, cy, r, w, Float.isNaN(s.rpm) ? 0 : s.rpm / s.rpmMax, s.redline / s.rpmMax, over ? bad : text);
         int step = s.rpmMax > 10000 ? 2000 : 1000;
         for (int v = 0; v <= s.rpmMax; v += step) {
